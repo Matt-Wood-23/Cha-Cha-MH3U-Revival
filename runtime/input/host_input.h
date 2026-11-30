@@ -98,6 +98,8 @@ void repeat_held(uint32_t button, uint32_t ms);
 // mouse is a pointer (a cursor in the game's style; right click = B, wheel = up / down) and left clicks are queued for
 // the game side (take_clicks), which decides what they hit.
 void set_menu_open(bool open);
+// The last set_menu_open (automated tests read it: runtime/os/test_control.cpp).
+bool menu_open();
 // Direct mouse look (the Modern Camera mod, src/game/modern_camera.cpp; guest thread, each camera update): while on,
 // captured mouse movement no longer deflects the right stick; take_look returns it - degrees in right-stick directions
 // (x right, y up; Mouse Sensitivity and Invert Camera Y applied) - since the last call.

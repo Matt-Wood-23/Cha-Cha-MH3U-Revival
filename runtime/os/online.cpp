@@ -24,6 +24,7 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -43,6 +44,38 @@ void reg(const char* lib, const char* name, ppc::GuestFunction fn) {
 }
 
 bool g_log = false;
+bool g_trace = false;  // MH3U_NET_LOG=2 (local test aid): one timestamped line per socket call, "net HH:MM:SS.mmm tid ..."
+
+#ifdef _WIN32
+void trace(const char* fmt, ...) {
+    const int err = ::WSAGetLastError();  // the caller reads it after this
+    SYSTEMTIME t;
+    ::GetLocalTime(&t);
+    char line[512];
+    int n = std::snprintf(line, sizeof line, "net %02u:%02u:%02u.%03u t%05lu ", t.wHour, t.wMinute, t.wSecond,
+                          t.wMilliseconds, ::GetCurrentThreadId());
+    va_list ap;
+    va_start(ap, fmt);
+    std::vsnprintf(line + n, sizeof line - n, fmt, ap);
+    va_end(ap);
+    std::puts(line);
+    std::fflush(stdout);
+    ::WSASetLastError(err);
+}
+
+std::string hex_head(const uint8_t* p, int n, int max = 20) {
+    std::string s;
+    char h[4];
+    for (int i = 0; i < n && i < max; ++i) std::snprintf(h, sizeof h, "%02x", p[i]), s += h;
+    return s;
+}
+
+std::string addr_text(const sockaddr_in& a) {
+    char ip[16] = {};
+    inet_ntop(AF_INET, &a.sin_addr, ip, sizeof ip);
+    return std::string(ip) + ":" + std::to_string(ntohs(a.sin_port));
+}
+#endif
 
 // ---- settings ----------------------------------------------------------------------------------------------------
 
@@ -533,6 +566,7 @@ void sock_socket(ppc::Context& c, uint8_t*) {
         if (g_socks[h].s == INVALID_SOCKET) {
             g_socks[h] = {s, false, false};
             t_err = kErrOk;
+            if (g_trace) trace("socket h%u type %u", h, type);
             return ret(c, h);
         }
     ::closesocket(s);
@@ -548,6 +582,7 @@ void sock_close(ppc::Context& c, uint8_t*) {
     }
     if (s == INVALID_SOCKET) return ret(c, static_cast<uint32_t>(fail(kErrInval)));
     ::closesocket(s);
+    if (g_trace) trace("close h%u", arg(c, 0));
     t_err = kErrOk;
     ret(c, 0);
 }
@@ -557,6 +592,7 @@ void sock_shutdown(ppc::Context& c, uint8_t*) {
     const uint32_t h = arg(c, 0), how = arg(c, 1);
     const SOCKET s = host_socket(h);
     if (s == INVALID_SOCKET) return ret(c, static_cast<uint32_t>(fail(kErrInval)));
+    if (g_trace) trace("shutdown h%u how %u", h, how);
     if (how == 0 || how == 2) {
         std::lock_guard g(g_sock_m);
         g_socks[h].shut_rd = true;  // a receive blocked in wait_readable sees it within 50 ms
@@ -572,14 +608,21 @@ void sock_bind(ppc::Context& c, uint8_t* b) {
     const SOCKET s = host_socket(arg(c, 0));
     sockaddr_in a;
     if (s == INVALID_SOCKET || !to_host(b, arg(c, 1), a)) return ret(c, static_cast<uint32_t>(fail(kErrInval)));
-    ret(c, ::bind(s, reinterpret_cast<sockaddr*>(&a), sizeof a) == 0 ? (t_err = kErrOk, 0u)
-                                                                     : static_cast<uint32_t>(fail(wsa_error())));
+    const bool ok = ::bind(s, reinterpret_cast<sockaddr*>(&a), sizeof a) == 0;
+    if (g_trace) {
+        sockaddr_in got{};
+        int glen = sizeof got;
+        ::getsockname(s, reinterpret_cast<sockaddr*>(&got), &glen);
+        trace("bind h%u %s -> %s%s", arg(c, 0), addr_text(a).c_str(), addr_text(got).c_str(), ok ? "" : " FAILED");
+    }
+    ret(c, ok ? (t_err = kErrOk, 0u) : static_cast<uint32_t>(fail(wsa_error())));
 }
 
 void sock_connect(ppc::Context& c, uint8_t* b) {
     const SOCKET s = host_socket(arg(c, 0));
     sockaddr_in a;
     if (s == INVALID_SOCKET || !to_host(b, arg(c, 1), a)) return ret(c, static_cast<uint32_t>(fail(kErrInval)));
+    if (g_trace) trace("connect h%u %s", arg(c, 0), addr_text(a).c_str());
     ret(c, ::connect(s, reinterpret_cast<sockaddr*>(&a), sizeof a) == 0 ? (t_err = kErrOk, 0u)
                                                                         : static_cast<uint32_t>(fail(wsa_error(true))));
 }
@@ -644,8 +687,11 @@ void sock_send(ppc::Context& c, uint8_t* b, bool to) {
         sockaddr_in a;
         if (!to_host(b, arg(c, 4), a)) return ret(c, static_cast<uint32_t>(fail(kErrInval)));
         n = ::sendto(s, reinterpret_cast<const char*>(b + buf), static_cast<int>(len), 0, reinterpret_cast<sockaddr*>(&a), sizeof a);
+        if (g_trace) trace("sendto h%u %s len %u -> %d %s", arg(c, 0), addr_text(a).c_str(), len, n,
+                           hex_head(b + buf, static_cast<int>(len)).c_str());
     } else {
         n = ::send(s, reinterpret_cast<const char*>(b + buf), static_cast<int>(len), 0);
+        if (g_trace) trace("send h%u len %u -> %d", arg(c, 0), len, n);
     }
     if (n < 0) return ret(c, static_cast<uint32_t>(fail(wsa_error())));
     t_err = kErrOk;
@@ -675,6 +721,11 @@ void sock_recv(ppc::Context& c, uint8_t* b, bool from) {
                               reinterpret_cast<sockaddr*>(&a), &alen)
                  : ::recv(s, reinterpret_cast<char*>(b + buf), static_cast<int>(len), host_flags(flags));
     if (n < 0 && WSAGetLastError() == WSAEMSGSIZE) n = static_cast<int>(len);  // a datagram cut to fit, as on POSIX
+    if (g_trace && (n >= 0 || WSAGetLastError() != WSAEWOULDBLOCK)) {
+        if (n < 0) trace("recv h%u error %d", h, WSAGetLastError());
+        else if (from) trace("recvfrom h%u %s len %d %s", h, addr_text(a).c_str(), n, hex_head(b + buf, n).c_str());
+        else trace("recv h%u len %d", h, n);
+    }
     if (n < 0) return ret(c, static_cast<uint32_t>(fail(wsa_error())));
     if (from) to_guest(b, a, arg(c, 4), arg(c, 5));
     t_err = kErrOk;
@@ -717,7 +768,13 @@ void sock_select(ppc::Context& c, uint8_t* b) {
         t_err = kErrOk;
         return ret(c, 0);
     }
+    const auto t0 = std::chrono::steady_clock::now();
     const int n = ::select(0, sets[0] ? &host[0] : nullptr, sets[1] ? &host[1] : nullptr, sets[2] ? &host[2] : nullptr, &t);
+    if (g_trace) {
+        const long long ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
+        if (ms >= 300) trace("select r=%08x w=%08x e=%08x timeout %ld.%06ld -> %d after %lld ms", masks[0], masks[1], masks[2],
+                             t.tv_sec, t.tv_usec, n, ms);
+    }
     if (n < 0) {
         for (int i = 0; i < 3; ++i)
             if (sets[i]) ppc::st32(b, sets[i], 0);
@@ -809,7 +866,8 @@ void register_sockets() {
 void register_online(Runtime& r) {
     char* v = nullptr;
     size_t len = 0;
-    g_log = _dupenv_s(&v, &len, "MH3U_NET_LOG") == 0 && v && std::string(v) == "1";
+    g_log = _dupenv_s(&v, &len, "MH3U_NET_LOG") == 0 && v && (std::string(v) == "1" || std::string(v) == "2");
+    g_trace = g_log && std::string(v) == "2";
     std::free(v);
     g_cb_stack_top = r.mem->alloc_hle(0x10000, 16) + 0x10000;
     g_cb_results = r.mem->alloc_hle(16 * 4, 4);
@@ -836,6 +894,13 @@ void register_online(Runtime& r) {
     }
     load_identity(r.data_dir / "mh3u_account.txt");
     g_local_ip = local_ip_towards(g_server.ip, g_server.port);
+    // MH3U_LOCAL_IP=<a.b.c.d>: the LAN address to report instead of this PC's (tests with several players behind
+    // simulated NATs on one PC: a TEST-NET address nobody answers keeps peers from reaching each other around them)
+    if (char* ip = nullptr; _dupenv_s(&ip, &len, "MH3U_LOCAL_IP") == 0 && ip) {
+        in_addr a{};
+        if (inet_pton(AF_INET, ip, &a) == 1) g_local_ip = ntohl(a.s_addr);
+        std::free(ip);
+    }
     g_hostent = r.mem->alloc_hle(0x100, 16);
     g_ntoa = r.mem->alloc_hle(16, 4);
     register_act();

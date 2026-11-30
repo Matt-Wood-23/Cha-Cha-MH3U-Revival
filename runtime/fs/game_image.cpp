@@ -183,7 +183,8 @@ std::optional<std::vector<Title>> scan_source(const stdfs::path& path, std::stri
         }
         return out;
     }
-    if (stdfs::exists(path / "title.tmd", ec)) return fail("\"" + path.string() + "\": " + encrypted_hint);
+    // encrypted only: some dumps keep the .app files + title.tmd next to the decrypted code, content and meta
+    if (!is_title_dir(path) && stdfs::exists(path / "title.tmd", ec)) return fail("\"" + path.string() + "\": " + encrypted_hint);
     int budget = 5000;
     find_titles(path, 4, out, budget);
     return out;
@@ -210,6 +211,13 @@ std::optional<GameImage> open_game(const std::vector<stdfs::path>& sources, std:
     };
     const Title* base = newest(kBaseTitleId);
     const Title* update = newest(kUpdateTitleId);
+    if (!base && newest(kEuBaseTitleId)) {  // the European release (game_image.h): only when there is no US one
+        base = newest(kEuBaseTitleId);
+        update = newest(kEuUpdateTitleId);
+        g.eu = true;
+    }
+    const std::uint64_t update_id = g.eu ? kEuUpdateTitleId : kUpdateTitleId;
+    const char* const rpx_name = g.eu ? kEuRpxName : kRpxName;
     if (!base) {
         if (titles.empty()) return fail("No Wii U game was found there. Choose a .wua file or a game folder (code, content, meta).");
         std::set<std::string> ids;
@@ -217,25 +225,26 @@ std::optional<GameImage> open_game(const std::vector<stdfs::path>& sources, std:
         std::string list;
         for (const auto& id : ids) list += (list.empty() ? "" : ", ") + id;
         if (update) return fail("Found the update but not the game itself (" + hex16(kBaseTitleId) + "). Add the base game too.");
-        return fail("This is not Monster Hunter 3 Ultimate (US, " + hex16(kBaseTitleId) + "); found " + list +
+        return fail("This is not Monster Hunter 3 Ultimate (US " + hex16(kBaseTitleId) + " or Europe " +
+                    hex16(kEuBaseTitleId) + "); found " + list +
                     ". Other regions are not supported: the port is built from the US executable.");
     }
     g.base = *base;
     if (update) g.update = *update;
     OverlayFs fs = make_title_fs(g.base.tree, g.update.tree, {});
-    auto rpx = fs.open(std::string("/vol/code/") + kRpxName);
-    if (!rpx) return fail(std::string("The game's executable (code/") + kRpxName + ") is missing from the dump.");
+    auto rpx = fs.open(std::string("/vol/code/") + rpx_name);
+    if (!rpx) return fail(std::string("The game's executable (code/") + rpx_name + ") is missing from the dump.");
     g.rpx.resize(static_cast<std::size_t>(rpx->size()));
     if (rpx->read(0, g.rpx.data(), g.rpx.size()) != g.rpx.size()) return fail("Cannot read the game's executable.");
     g.rpx_sha1 = sha1_hex(g.rpx.data(), g.rpx.size());
-    if (g.rpx_sha1 != kTargetRpxSha1) {
-        if (!update) return fail("The update (v" + std::to_string(kTargetUpdateVersion) + ", title " + hex16(kUpdateTitleId) +
+    if (g.rpx_sha1 != (g.eu ? kEuRpxSha1 : kTargetRpxSha1)) {
+        if (!update) return fail("The update (v" + std::to_string(kTargetUpdateVersion) + ", title " + hex16(update_id) +
                                  ") is missing. Add the update folder, or a .wua that includes it.");
         if (update->version != kTargetUpdateVersion)
             return fail("Found update v" + std::to_string(update->version) + "; this port needs update v" +
                         std::to_string(kTargetUpdateVersion) + ", the last one.");
-        return fail("The game's executable does not match the US v32 release (SHA-1 " + g.rpx_sha1 +
-                    "). The dump may be modified or damaged: dump it again.");
+        return fail(std::string("The game's executable does not match the ") + (g.eu ? "European" : "US") +
+                    " v32 release (SHA-1 " + g.rpx_sha1 + "). The dump may be modified or damaged: dump it again.");
     }
     return g;
 }

@@ -3,10 +3,10 @@ A native PC port of Monster Hunter 3 Ultimate (Wii U), by static recompilation.
 This build plays online on MH3U Revival servers (see Online play below).
 
 1. Extract the whole folder somewhere you can write to (not Program Files).
-2. Put your dump of Monster Hunter 3 Ultimate (US) with update v32 in a folder
-   named game next to Cha-Cha.exe (or in the data folder below): a .wua archive,
-   or the game and update folders (code, content, meta). The files are read
-   where they are; nothing is copied.
+2. Put your dump of Monster Hunter 3 Ultimate (US or European) with update
+   v32 in a folder named game next to Cha-Cha.exe (or in the data folder
+   below): a .wua archive, or the game and update folders (code, content,
+   meta). The files are read where they are; nothing is copied.
 3. Run Cha-Cha.exe. Without the game's files it says what it needs and closes.
    On first start the game's shaders are compiled for your PC (a few seconds,
    once).
@@ -38,8 +38,9 @@ Requirements: Windows 10/11 x64 and a Vulkan 1.2 graphics driver. SDL3 and the
 Microsoft Visual C++ runtime DLLs are included.
 
 This archive contains no game assets, disc image, game executable or saves.
-Only the US release with update v32 works: the recompiled code is specific to
-that executable, and Cha-Cha checks it at start.
+Only the US and European releases with update v32 work: the recompiled code is
+built from the US executable, and Cha-Cha checks the game at start (the
+European release is turned into the US one as it loads, and checked too).
 
 Cha-Cha is free software under the GNU GPL v3.0 (LICENSE.txt); the source is on
 GitHub. Third-party licences are in the licenses folder. Monster Hunter is a

@@ -19,6 +19,7 @@
 #include "boot_prompts.h"
 
 #include "dev_anchor.h"
+#include "test_probe.h"
 #include "functions.h"
 
 #include <atomic>
@@ -53,6 +54,7 @@ PPC_FUNC(start_menu_step) {
     const uint32_t self = ctx.r[3], state = ppc::ld32(base, self + kMenuState);
     static uint32_t seen = ~0u;
     if (self != g_widget.load() || (state == 0 && seen != 0)) ++g_generation;  // a new start menu
+    if (self != g_widget.load()) core::publish_probe("startmenu", self);  // for tests (core/test_probe.h)
     g_widget = self;
     if (state != seen) {
         seen = state;

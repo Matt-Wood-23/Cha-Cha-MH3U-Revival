@@ -84,6 +84,8 @@ void register_nn_act(Runtime& r);
 void register_coreinit_fs(Runtime& r);
 void register_nn_save(Runtime& r);
 void register_coreinit_config(Runtime& r);
+// cafe.language for UCReadSysConfig (0 JP, 1 EN, 2 FR, 3 DE, 4 IT, 5 ES); English unless set before guest code runs
+void set_console_language(uint32_t language);
 void register_coreinit_thread(Runtime& r);  // after coreinit_base
 void register_input(Runtime& r);
 void register_coreinit_dynload(Runtime& r);

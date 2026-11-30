@@ -53,6 +53,9 @@ struct Settings {
     // distance from the hunter in percent of the game's own (issue #17)
     bool modern_camera = false;
     int camera_distance = 100;
+    // the console language the game reads (UCReadSysConfig cafe.language): en, fr, de, it or es - all five are in
+    // the game files of both the US and the European release
+    std::string language = "en";
     bool operator==(const Settings&) const = default;
 };
 Settings load_settings(const AppPaths& p);

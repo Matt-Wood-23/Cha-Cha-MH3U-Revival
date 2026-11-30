@@ -96,7 +96,10 @@ std::string symbol(uint64_t a) {
     s->MaxNameLen = 255;
     DWORD64 disp = 0;
     char out[320];
+    const auto exe = reinterpret_cast<uint64_t>(GetModuleHandleW(nullptr));
     if (SymFromAddr(GetCurrentProcess(), a, &disp, s)) std::snprintf(out, sizeof out, "%s+0x%llx", s->Name, static_cast<unsigned long long>(disp));
+    else if (a >= exe && a - exe < 0x10000000)  // no PDB (Release): the offset in the exe, for a lookup in Cha-Cha.map
+        std::snprintf(out, sizeof out, "exe+0x%llx", static_cast<unsigned long long>(a - exe));
     else std::snprintf(out, sizeof out, "0x%llx", static_cast<unsigned long long>(a));
     return out;
 }

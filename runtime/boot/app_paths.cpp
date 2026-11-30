@@ -105,7 +105,7 @@ bool save_game_sources(const AppPaths& p, const std::vector<stdfs::path>& source
     for (auto& kv : read_ini(p.config()))
         if (kv.first != "game") keep.push_back(std::move(kv));
     std::ofstream f(p.config(), std::ios::trunc);
-    f << "# Cha-Cha settings. game = your own dump of Monster Hunter 3 Ultimate (US) + update v32:\n"
+    f << "# Cha-Cha settings. game = your own dump of Monster Hunter 3 Ultimate (US or European) + update v32:\n"
          "# a .wua file or game folders (code, content, meta). Several game lines are combined.\n";
     for (const auto& s : sources) {
         std::error_code ec;
@@ -136,6 +136,7 @@ Settings load_settings(const AppPaths& p) {
         else if (k == "vsync") s.vsync = on;
         else if (k == "modern_camera") s.modern_camera = on;
         else if (k == "camera_distance") s.camera_distance = std::clamp(std::atoi(v.c_str()), 50, 300);
+        else if (k == "language" && (v == "en" || v == "fr" || v == "de" || v == "it" || v == "es")) s.language = v;
     }
     return s;
 }
@@ -145,7 +146,7 @@ bool save_settings(const AppPaths& p, const Settings& s) {
     for (auto& kv : read_ini(p.config()))
         if (kv.first == "game") keep.push_back(std::move(kv));
     std::ofstream f(p.config(), std::ios::trunc);
-    f << "# Cha-Cha settings. game = your own dump of Monster Hunter 3 Ultimate (US) + update v32:\n"
+    f << "# Cha-Cha settings. game = your own dump of Monster Hunter 3 Ultimate (US or European) + update v32:\n"
          "# a .wua file or game folders (code, content, meta). Several game lines are combined.\n";
     for (const auto& [k, v] : keep) f << k << '=' << v << '\n';
     f << "skip_boot_notices=" << (s.skip_boot_notices ? 1 : 0) << '\n'
@@ -164,7 +165,8 @@ bool save_settings(const AppPaths& p, const Settings& s) {
       << "fps_limit=" << (s.fps_limit < 0 ? std::string("unlimited") : std::to_string(s.fps_limit)) << '\n'
       << "vsync=" << (s.vsync ? 1 : 0) << '\n'
       << "modern_camera=" << (s.modern_camera ? 1 : 0) << '\n'
-      << "camera_distance=" << s.camera_distance << '\n';
+      << "camera_distance=" << s.camera_distance << '\n'
+      << "language=" << s.language << '\n';
     return static_cast<bool>(f);
 }
 

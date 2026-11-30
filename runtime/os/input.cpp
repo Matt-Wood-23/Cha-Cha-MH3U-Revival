@@ -25,6 +25,7 @@
 #include "dev_anchor.h"
 
 #include "host_input.h"
+#include "test_control.h"
 
 #include <algorithm>
 #include <cctype>
@@ -101,6 +102,11 @@ uint32_t button_mask(const std::string& name) {
 void load_script() {
     char* env = nullptr;
     size_t len = 0;
+    // The clock is read first: the live control file (test_control.cpp) uses it without a startup script.
+    g_script_time = _dupenv_s(&env, &len, "MH3U_INPUT_CLOCK") == 0 && env && std::string(env) == "time";
+    std::free(env);
+    env = nullptr;
+    g_script_start = std::chrono::steady_clock::now();
     if (_dupenv_s(&env, &len, "MH3U_INPUT_SCRIPT") != 0 || !env) return;
     std::string spec = env;
     std::free(env);
@@ -134,10 +140,6 @@ void load_script() {
         }
         g_script.push_back(p);
     }
-    env = nullptr;
-    g_script_time = _dupenv_s(&env, &len, "MH3U_INPUT_CLOCK") == 0 && env && std::string(env) == "time";
-    std::free(env);
-    g_script_start = std::chrono::steady_clock::now();
     std::printf("input: script with %zu presses%s\n", g_script.size(), g_script_time ? " (1/60 s clock)" : "");
 }
 
@@ -165,6 +167,7 @@ void apply_script(input::PadState& s, uint32_t frame) {
             s.ry = p.ry;
         }
     }
+    test_control_apply(s, frame);  // MH3U_CONTROL: live presses from a test
 }
 
 void put_float(uint8_t* base, uint32_t a, float f) {
@@ -342,6 +345,7 @@ PAD_NOP(KPADSetMplsMagnification) PAD_NOP(KPADSetMplsZeroDriftMode) PAD_NOP(KPAD
 
 void register_input(Runtime&) {
     load_script();
+    test_control_init();
     char* env = nullptr;
     size_t len = 0;
     if (_dupenv_s(&env, &len, "MH3U_CONTROLLER") == 0 && env) {

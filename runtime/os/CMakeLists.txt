@@ -13,6 +13,7 @@ add_library(mh3u_os STATIC
   coreinit_config.cpp
   coreinit_thread.cpp
   input.cpp
+  test_control.cpp test_control.h
   coreinit_dynload.cpp
   applets.cpp
   offline.cpp

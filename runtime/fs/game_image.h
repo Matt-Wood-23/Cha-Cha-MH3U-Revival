@@ -29,6 +29,13 @@ inline constexpr std::uint32_t kTargetUpdateVersion = 32;
 // SHA-1 of the RPX this port is recompiled from (config/target.txt: US, update v32).
 inline constexpr const char* kTargetRpxSha1 = "d97aabfc5a45362f88dfacb09f23c6dcae6faac2";
 inline constexpr const char* kRpxName = "MH3G_Cafe_US.rpx";
+// The European release (update v32): the same game files, its executable differs only in a dozen region functions
+// and in addresses. Its data sections are turned into the US ones at load (runtime/boot/eu_image.cpp, checked byte for
+// byte against the US hashes), and the US code runs on them.
+inline constexpr std::uint64_t kEuBaseTitleId = 0x0005000010117200ull;
+inline constexpr std::uint64_t kEuUpdateTitleId = 0x0005000E10117200ull;
+inline constexpr const char* kEuRpxSha1 = "b26869bb8dc10f8fd291344de79623c0513f930f";
+inline constexpr const char* kEuRpxName = "MH3G_Cafe_EU.rpx";
 
 struct Title {
     std::uint64_t id = 0;
@@ -44,9 +51,12 @@ struct GameImage {
     std::vector<std::filesystem::path> sources;
     Title base, update;            // update.tree is null when the update is already merged into the base folder
     std::vector<std::uint8_t> rpx; // the executable as stored (compressed RPX), from the update over the base
-    std::string rpx_sha1;          // always kTargetRpxSha1 once open_game succeeded
+    std::string rpx_sha1;          // kTargetRpxSha1 (or kEuRpxSha1) once open_game succeeded
+    bool eu = false;               // the European release: its data is converted to the US data after loading
 
-    OverlayFs make_fs(const std::filesystem::path& save_dir) const { return make_title_fs(base.tree, update.tree, save_dir); }
+    OverlayFs make_fs(const std::filesystem::path& save_dir, std::shared_ptr<Tree> content_mods = nullptr) const {
+        return make_title_fs(base.tree, update.tree, save_dir, std::move(content_mods));
+    }
 };
 
 // Picks MH3U's base title and its newest update from all sources and reads the RPX. Fails with a message meant

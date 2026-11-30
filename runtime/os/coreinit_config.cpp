@@ -11,12 +11,18 @@
 namespace mh3u::os {
 namespace {
 
-const std::map<std::string, uint32_t> kConfig = {
+std::map<std::string, uint32_t> kConfig = {
     {"cafe.language", 1},     // 0 JP, 1 EN, 2 FR, 3 DE, 4 IT, 5 ES, 6 ZH, 7 KO, 8 NL, 9 PT, 10 RU, 11 TW
     {"cafe.cntry_reg", 49},   // USA
     {"cafe.eula_agree", 1},
     {"cafe.initial_launch", 2},
 };
+
+}  // namespace
+
+void set_console_language(uint32_t language) { kConfig["cafe.language"] = language; }  // before guest code runs
+
+namespace {
 
 HLE_FUNC(coreinit, UCOpen) { ret(ctx, 1); }
 HLE_FUNC(coreinit, UCClose) { ret(ctx, 0); }

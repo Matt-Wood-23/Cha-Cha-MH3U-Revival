@@ -33,8 +33,8 @@ This is Cha-Cha with the game's **Network Mode** working on [MH3U Revival](https
 servers, the community NEX server that Cemu and Wii U players already hunt on. Cha-Cha keeps the game's own online
 client and points it at the server, so you share Gathering Halls, rooms, chat and hunts with those players.
 
-**Get it (Windows):** download the zip from [Releases](../../releases/latest), extract it, add your dump (US, update
-v32) as described in its README.txt, and choose **Network Mode** in game. The zip is set up for the official server.
+**Get it (Windows):** download the zip from [Releases](../../releases/latest), extract it, add your dump (US or European,
+update v32) as described in its README.txt, and choose **Network Mode** in game. The zip is set up for the official server.
 
 **Another server:** the server is named in `mh3u_server.txt` in Cha-Cha's data folder (`data\` next to `Cha-Cha.exe`
 in the portable zip, otherwise `%APPDATA%\Cha-Cha`): `host` or `host:port` (port 1223 when left out). The official
@@ -71,7 +71,7 @@ reimplementation of the Wii U system libraries it uses, with graphics on Vulkan 
 not an emulator, and there is no emulator code in it.
 
 > [!IMPORTANT]
-> **No game files are included.** You need your own copy of **Monster Hunter 3 Ultimate (US) with update v32**.
+> **No game files are included.** You need your own copy of **Monster Hunter 3 Ultimate (US or European) with update v32**.
 > Cha-Cha is a fan project, not affiliated with or endorsed by Capcom or Nintendo.
 
 <p align="center">
@@ -196,7 +196,7 @@ Settings are also in the title screen's Options → Game Options, next to Contro
 | **Run** | extract the zip anywhere you can write to, run `Cha-Cha.exe` | `chmod +x Cha-Cha-*.AppImage`, then run it; or extract the tarball and run `./Cha-Cha` (its `lib/` brings SDL3 and FFmpeg, so your distribution's FFmpeg version does not matter) |
 
 1. **Put your dump in a folder named `game`** next to `Cha-Cha.exe` (or in the data folder below): a `.wua` archive,
-   or the game and update folders (`code`, `content`, `meta`). Cha-Cha checks that it is the US v32 executable and
+   or the game and update folders (`code`, `content`, `meta`). Cha-Cha checks that it is the US or European v32 executable and
    reads the files where they are; nothing is copied. Elsewhere on disk works too: start once with
    `--install <path to your dump>`, which records it.
 2. **Start Cha-Cha.** Without the game's files it says what it needs and closes.

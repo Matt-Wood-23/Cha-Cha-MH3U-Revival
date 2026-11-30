@@ -41,6 +41,7 @@
 #include "settings_page.h"
 #include "functions.h"
 #include "guest_memory.h"
+#include "test_probe.h"
 
 namespace mh3u::game {
 namespace {
@@ -1028,6 +1029,7 @@ uint32_t g_quest_list = 0, g_quest_list_frame = 0;  // quest_list_open
 
 PPC_FUNC(quest_list) {
     const uint32_t list = static_cast<uint32_t>(ctx.r[4]);
+    if (list != g_quest_list) core::publish_probe("questlist", list);  // automated tests (core/test_probe.h)
     g_quest_list = list, g_quest_list_frame = g_frame;
     if (list && ppc::ld8(base, list + 1) == 0 && static_cast<int16_t>(ppc::ld16(base, list + 0x1AC)) == 0xFF) {
         const int count = static_cast<int16_t>(ppc::ld16(base, list + 0x18));

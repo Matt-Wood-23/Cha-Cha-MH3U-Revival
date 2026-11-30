@@ -114,8 +114,12 @@ int set_first(int set) {
 int set_size(int set) {
     const int end = set + 1 < static_cast<int>(g_page.page_starts.size()) ? g_page.page_starts[static_cast<size_t>(set) + 1]
                                                                            : static_cast<int>(g_rows.size());
-    return std::clamp(end - set_first(set), 0, 7);
+    return std::max(end - set_first(set), 0);
 }
+// The Options screen shows seven rows a page; a longer set (Mods) goes on over pages, the page of the cursor shown
+// (the game's own page plate: view +0x1F4 page, +0x1F6 pages). Up / down walk every row of the set.
+constexpr int kSlots = 7;
+int page_top() { return g_cur / kSlots * kSlots; }  // the set's first row on the cursor's page
 
 std::string value_text(const SettingRow& r) {
     if (r.values.empty()) return "";
@@ -158,16 +162,17 @@ bool options_input(ppc::Context& ctx, uint8_t* base, uint32_t pad) {
     }
     // the pointer, as on the item pouch (HoverWalk): moving onto a row selects it; a click on the selected row's
     // value box steps it (left half back, right half on), elsewhere on it is A; a click on another row selects it
-    if (float x = 0, y = 0; menu_pointer(x, y)) {
+    if (float x = 0, y = 0; menu_pointer(x, y)) {  // rows of the page shown (slots)
+        const int top = page_top(), shown = std::min(kSlots, n - top);
         int hit = -1;
-        for (int i = 0; i < n; ++i)
+        for (int i = 0; i < shown; ++i)
             if (x >= kOptX0 && x <= kOptX1 && y >= kOptY + kOptStep * i && y < kOptY + kOptStep * i + kOptH) hit = i;
-        if (const int d = g_edit ? 0 : g_opt_walk.step(x, y, hit, g_cur)) g_cur = (g_cur + d + n) % n, sound(ctx, base, kMoveSound);
-        g_opt_walk.arrived(g_cur);
+        if (const int d = g_edit ? 0 : g_opt_walk.step(x, y, hit, g_cur - top)) g_cur = (g_cur + d + n) % n, sound(ctx, base, kMoveSound);
+        g_opt_walk.arrived(g_cur - top);
         while (menu_click()) {
             if (hit < 0) continue;
-            if (hit == g_cur && x >= kOptValueX) step_value(ctx, base, x < (kOptValueX + kOptX1) / 2 ? -1 : +1);
-            else if (hit == g_cur) g_edit = !g_edit, sound(ctx, base, kDecideSound);
+            if (hit == g_cur - top && x >= kOptValueX) step_value(ctx, base, x < (kOptValueX + kOptX1) / 2 ? -1 : +1);
+            else if (hit == g_cur - top) g_edit = !g_edit, sound(ctx, base, kDecideSound);
             else if (!g_edit) g_opt_walk.click(hit);
         }
     }
@@ -327,34 +332,35 @@ PPC_FUNC(options_step) {
         sub_02664F74__orig(ctx, base);
         return;
     }
-    const int first = set_first(g_set), n = set_size(g_set);
+    const int n = set_size(g_set);
     if (g_cur >= n) g_cur = 0;
+    const int top = page_top(), first = set_first(g_set) + top, shown = std::min(kSlots, n - top), cur = g_cur - top;
     uint8_t saved[0x200];
     std::memcpy(saved, base + view, sizeof saved);
     base[view + 1] = g_edit ? 1 : 0;
     for (int i = 0; i < 8; ++i) {
         const uint32_t row = view + 0xB0 + static_cast<uint32_t>(i) * kRowSize;
-        base[row] = static_cast<uint8_t>(i < n ? 2 + i : 0x12);  // the game's options 2.. (texts ours); 0x12+ hidden
-        base[row + 1] = i == g_cur;
-        ppc::st32(base, row + 0xC, i == g_cur ? 0xFFBEE67Du : 0xFF7E8C6Eu);
+        base[row] = static_cast<uint8_t>(i < shown ? 2 + i : 0x12);  // the game's options 2.. (texts ours); 0x12+ hidden
+        base[row + 1] = i == cur;
+        ppc::st32(base, row + 0xC, i == cur ? 0xFFBEE67Du : 0xFF7E8C6Eu);
     }
-    base[view + 0x1F1] = static_cast<uint8_t>(2 + g_cur);
+    base[view + 0x1F1] = static_cast<uint8_t>(2 + cur);
     base[view + 0x1F2] = 7;  // every slot stepped: ours shown, the rest hidden (as past the game's last page)
-    base[view + 0x1F4] = 0;
-    base[view + 0x1F6] = 1;
+    base[view + 0x1F4] = static_cast<uint8_t>(top / kSlots);
+    base[view + 0x1F6] = static_cast<uint8_t>((n + kSlots - 1) / kSlots);
     sub_02664F74__orig(ctx, base);
     std::memcpy(base + view, saved, sizeof saved);
     // our texts: title, labels, values, help
     gui::set_text(ctx, base, ppc::ld32(base, self + 0x570), text(kTabRows[g_set].label));
     const uint32_t labels = ppc::ld32(base, self + 0x584);
-    for (int i = 0; i < n; ++i) {
+    for (int i = 0; i < shown; ++i) {
         const SettingRow& r = g_rows[static_cast<size_t>(first + i)];
         if (labels) gui::set_text(ctx, base, ppc::ld32(base, labels + static_cast<uint32_t>(i) * 4), text(r.label));
         if (const uint32_t v = ppc::ld32(base, self + (0x186 + static_cast<uint32_t>(i)) * 4)) gui::set_text(ctx, base, v, text(value_text(r)));
     }
     const ppc::Context keep = ctx;
-    if (g_cur < n) {
-        ctx.r[3] = ppc::ld32(base, gui::kSID), ctx.r[4] = text(help_text(g_rows[static_cast<size_t>(first + g_cur)].help)), ctx.r[5] = 0;
+    if (cur < shown) {
+        ctx.r[3] = ppc::ld32(base, gui::kSID), ctx.r[4] = text(help_text(g_rows[static_cast<size_t>(first + cur)].help)), ctx.r[5] = 0;
         sub_02144960(ctx, base);
         ctx = keep;
     }

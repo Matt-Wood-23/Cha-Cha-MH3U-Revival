@@ -809,6 +809,11 @@ void set_menu_open(bool open) {
     g_menu_open = open;
 }
 
+bool menu_open() {
+    std::lock_guard g(g_m);
+    return g_menu_open;
+}
+
 void set_direct_look(bool on) {
     const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(200);
     g_direct_until.store(on ? until.time_since_epoch().count() : 0, std::memory_order_relaxed);

@@ -21,6 +21,13 @@
 #include "play_log.h"
 #include "windpress.h"
 #include "grab_escape.h"
+#include "hammer_spin.h"
+#include "lance_charge.h"
+#include "wyverns_fire.h"
+#include "sns_dive.h"
+#include "buff_icons.h"
+#include "alatreon_turn.h"
+#include "event_quest_fix.h"
 #include "frame_limit.h"
 #include "monster_hp.h"
 #include "carving.h"
@@ -37,8 +44,10 @@
 #include "menu_mouse.h"
 #include "text_trace.h"
 #include "loading_screen.h"
+#include "test_control.h"
 #include "shader_prep.h"
 #include "game_image.h"
+#include "eu_image.h"
 #include "guest_memory.h"
 #include "hle.h"
 #include "host_input.h"
@@ -363,11 +372,11 @@ int main(int argc, char** argv) {
     if (!sources.empty()) game = fs::open_game(sources, &err);
     else
 #ifdef __ANDROID__
-        err = "Cha-Cha needs your own dump of Monster Hunter 3 Ultimate (US) with update v32 to play: a .wua file, or the "
+        err = "Cha-Cha needs your own dump of Monster Hunter 3 Ultimate (US or European) with update v32 to play: a .wua file, or the "
               "game's folders (code, content, meta).\n\nCopy it into a folder named \"game\" in " + utf8(paths.data) +
               " (connect the device to a PC over USB: Android/data/<this app>/files).";
 #else
-        err = "Cha-Cha needs your own dump of Monster Hunter 3 Ultimate (US) with update v32 to play: a .wua file, or the "
+        err = "Cha-Cha needs your own dump of Monster Hunter 3 Ultimate (US or European) with update v32 to play: a .wua file, or the "
               "game's folders (code, content, meta).\n\nPut it in a folder named \"game\" next to Cha-Cha.exe, or add a line "
               "game=<path to it> to " + utf8(paths.config()) + ".";
 #endif
@@ -444,6 +453,15 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "cannot load the executable: %s\n", err.c_str());
         return 1;
     }
+    if (game->eu) {  // the European release: its data becomes the US data the recompiled code expects (eu_image.h)
+        if (!boot::eu_data_to_us(*img, &err)) {
+            std::fprintf(stderr, "cannot run this dump: %s\n", err.c_str());
+            if (!headless)
+                SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Cha-Cha - game files", err.c_str(), nullptr);
+            return 1;
+        }
+        std::printf("European release: data converted to the US v32 data (checked)\n");
+    }
 
     core::GuestMemory mem;
     mem.install_fault_reporter();
@@ -482,12 +500,29 @@ int main(int argc, char** argv) {
     os::register_coreinit_sync(r);
     os::register_coreinit_time(r);
     os::register_nn_act(r);
-    // files: /vol/content and /vol/code = update over base from the user's dump, /vol/save = <data>/save
-    fs::OverlayFs vfs = game->make_fs(paths.saves());
+    // files: /vol/content and /vol/code = update over base from the user's dump, /vol/save = <data>/save; files in
+    // <data>/mods/content (laid out like the game's content folder: nativeCafe/...) replace the game's own
+    std::shared_ptr<fs::Tree> content_mods;
+    if (std::error_code ec; stdfs::is_directory(paths.data / "mods" / "content", ec)) {
+        content_mods = fs::host_tree(paths.data / "mods" / "content");
+        std::printf("content mods: %s\n", (paths.data / "mods" / "content").string().c_str());
+    }
+    fs::OverlayFs vfs = game->make_fs(paths.saves(), content_mods);
     r.vfs = &vfs;
     os::register_coreinit_fs(r);
     os::register_nn_save(r);
     os::register_coreinit_config(r);
+    {  // the console language the game reads: config.ini language=, MH3U_LANGUAGE (tests) over it
+        std::string lang = settings.language;
+        size_t n = 0;
+        if (char* v = nullptr; _dupenv_s(&v, &n, "MH3U_LANGUAGE") == 0 && v) {
+            lang = v;
+            std::free(v);
+        }
+        const std::map<std::string, uint32_t> codes = {{"en", 1}, {"fr", 2}, {"de", 3}, {"it", 4}, {"es", 5}};
+        if (auto it = codes.find(lang); it != codes.end()) os::set_console_language(it->second);
+        std::printf("console language: %s\n", codes.count(lang) ? lang.c_str() : "en");
+    }
     os::register_coreinit_thread(r);
     os::register_input(r);
     os::register_coreinit_dynload(r);
@@ -547,6 +582,26 @@ int main(int argc, char** argv) {
     game::set_modern_camera_mouse({&input::take_look, &input::set_direct_look});  // the Modern Camera mod's mouse
     game::register_windpress();     // the windpress push by the frame time, not per frame
     game::register_grab_escape();   // each wiggle out of a grab counts as on the console
+    game::register_hammer_spin();   // the hammer spin's golf-swing gate counts loops, not the frame time
+    game::register_lance_charge();  // the lance charge drains stamina by the frame time, not per frame
+    game::register_wyverns_fire();  // Wyvern's Fire + the bowgun underwater recoil push by the frame time, not per frame
+    game::register_sns_dive();      // the SnS underwater dive's sink by the frame time, not per frame
+    game::register_buff_icons();    // the buff icons beside a hunter's name cycle by the frame time, not per frame
+    game::register_alatreon_turn(); // Alatreon's running turn by the frame time, not per frame
+    game::register_event_quest_fix({[&vfs](const std::string& dir) {  // a Japanese host's event quests readable
+                                        std::vector<std::string> names;
+                                        for (const fs::DirEntry& e : vfs.list(dir))
+                                            if (!e.is_dir) names.push_back(e.name);
+                                        return names;
+                                    },
+                                    [&vfs](const std::string& path) {
+                                        std::vector<uint8_t> data;
+                                        if (std::unique_ptr<fs::FileReader> f = vfs.open(path)) {
+                                            data.resize(static_cast<size_t>(f->size()));
+                                            data.resize(f->read(0, data.data(), data.size()));
+                                        }
+                                        return data;
+                                    }});
     // MH3U_PLAY_LOG: per-frame hunter / marker log (frame-rate bugs); MH3U_PLAY_WATCH=1 adds who writes the position
     std::function<void(uint32_t)> play_watch;
     if (char* w = nullptr; _dupenv_s(&w, &frames_len, "MH3U_PLAY_WATCH") == 0 && w) {
@@ -582,6 +637,7 @@ int main(int argc, char** argv) {
                                   &input::set_text, &input::finish_text, &input::set_soft_keyboard, &input::last_buttons});
     game::register_menu_mouse({&input::set_menu_open, &input::pointer_position, &input::take_clicks, &input::tap});  // menus: mouse = pointer
     game::set_frame_capture(&gfx::dump_next_frame);
+    os::set_test_shot_hook(&gfx::dump_next_frame);  // MH3U_CONTROL "shot"
     os::register_coreinit_misc(r);
     os::register_h264(r);
     // Static initialisers exported by system libraries (e.g. nn_uds.__sti___11_uds_Api_cpp_...) are called from the

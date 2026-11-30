@@ -46,6 +46,11 @@
 0x021F1140 sLobby::boxGridStep? # src/game/menu_mouse.cpp: item box grid (r4 = box: column +0xC, row +0xE, 10 x 10, page +2); hover sets the cell
 0x021E3978 sLobby::questListStep? # src/game/menu_mouse.cpp: Quest Counter list (r4 = list: row +0x16, count +0x18, page +0x2C, state +1); hover sets the row
 0x028B0F70 playerEscapeGauge? # src/game/grab_escape.cpp: grab escape gauge (pad +0x6B4); each wiggle counts 1.0 instead of the frame time
+0x0287F638 hammerSpin? # src/game/hammer_spin.cpp: hammer spin after a level-3 charge (loops pad +8); its golf-swing gate (pad +0x90) counts 1.0 per loop instead of the frame time
+0x028854D8 lanceCharge? # src/game/lance_charge.cpp: lance charge (phase pad +7); stamina taken in the wind-up and the run scaled by the frame time
+0x02886090 lanceCharge2? # src/game/lance_charge.cpp: a second lance charge state with the same per-frame drain (phase 1), scaled the same way
+0x0205D6DC rotateY? # src/game/wyverns_fire.cpp: rotates a vector about the vertical axis; called from the gunlance Wyvern's Fire push (0x02877868) or the bowgun underwater recoil push (0x02857ED4) its result is scaled by the frame time
+0x0205DB18 rotateZXY? # src/game/sns_dive.cpp: rotates a vector by three angles (Z, X, Y); called from the SnS underwater dive push (0x028D4460) its result is scaled by the frame time
 0x02C0E43C sUnit::vf11 # src/game/play_log.cpp: updates the units of one move line; wrapped only with MH3U_PLAY_LOG to log units joining / leaving and state changes
 0x021F1B00 sLobby::storeListStep? # src/game/menu_mouse.cpp: item box Store Items pouch list (r4 = list: row +0x14 of 8, page +0x16, state +1); hover sets the row
 0x021CE834 sLobby::smithyListStep? # src/game/menu_mouse.cpp: Smithy / Armory equipment list (r3 = sLobby: row +0x5944, count +0x5950, page +0x594A, state +0x5829); hover sets the row and refreshes the comparison
@@ -83,3 +88,9 @@
 0x02B8D5A4 cParticleNode::vf17 # src/game/effect_speed.cpp: node step (frame timers), run per 1/30 s
 0x02B8E7FC cParticleNodeInfinite::vf17 # src/game/effect_speed.cpp: node step, run per 1/30 s
 0x02B05284 cEffectUnitGenerator::vf17 # src/game/effect_speed.cpp: effect-unit emitter step, run per 1/30 s
+0x02076B6C rQuestData::readStrings? # src/game/event_quest_fix.cpp: one text field of a quest record, five strings (eng fre ger ita spa); called from rQuestData::vf10 for a Japanese record (one string a field) it reads one, copies it to all five and gives them the Western text (Event Quest Fix)
+0x02059C44 thunk_FUN_02059a5c # src/game/event_quest_fix.cpp: a quest board summary from wire order; called from 0x0224E920 a Japanese host's summary (one name + one objective) is first rewritten into the Western layout (Event Quest Fix)
+0x027385E4 hudCondIconStep? # src/game/buff_icons.cpp: the buff icon shown beside a hunter's name and its countdown (once a frame); the countdown's load scaled by the frame time
+0x025B9038 uEnemy::motionWindow? # src/game/alatreon_turn.cpp: (em, ...) motion window check; around Alatreon's run-turn steps (state 1, returns 0x0249AB08 / 0x0249ABD8) the yaw step (S+0x94) is scaled by the frame time
+0x025D24B8 FUN_025d24b8 # src/game/alatreon_turn.cpp: called just before Alatreon's state 2 run-turn steps (return 0x0249AF38): its yaw is noted
+0x0249A6D8 FUN_0249a6d8 # src/game/alatreon_turn.cpp: called just after Alatreon's state 2 run-turn steps (return 0x0249AFE0): the yaw step is scaled by the frame time

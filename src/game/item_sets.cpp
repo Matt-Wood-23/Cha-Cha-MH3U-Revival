@@ -618,9 +618,19 @@ PPC_FUNC(update_transforms) {
         ppc::st32(base, m.obj + 0x54, ppc::ld32(base, m.obj + 0x54) | 0x20000);
         ppc::st32(base, m.root + 0x8C, ppc::ld32(base, m.root + 0x8C) | 2);
     }
-    if (!active) {  // put back above: forget this instance's objects
-        std::erase_if(g_moved, [&](const Moved& m) { return m.inst == inst; });
-        if (g_moved.empty()) g_moved_widget = 0;
+    // put back above: forget every moved object, the other instance's too (put back here: a hidden instance - the
+    // separator while the Equip screen is up - may not update before the menu is drawn again, and with some objects
+    // still listed the next draw wouldn't look them up again, leaving the scroll a row short; seen 2026-11-29)
+    if (!active && std::any_of(g_moved.begin(), g_moved.end(), [&](const Moved& m) { return m.inst == inst; })) {
+        for (const Moved& m : g_moved) {
+            if (m.inst == inst || ppc::ld32(base, m.obj) != m.vt) continue;
+            if (ppc::ldf32(base, m.obj + 0x84) != m.written) continue;  // its animation has written it since
+            ppc::st32(base, m.obj + 0x84, std::bit_cast<uint32_t>(m.base));
+            ppc::st32(base, m.obj + 0x54, ppc::ld32(base, m.obj + 0x54) | 0x20000);
+            ppc::st32(base, m.root + 0x8C, ppc::ld32(base, m.root + 0x8C) | 2);
+        }
+        g_moved.clear();
+        g_moved_widget = 0;
     }
     sub_02AE1E40__orig(ctx, base);
 }
