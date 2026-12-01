@@ -12,6 +12,8 @@
 // filters (+0xF8 / +0xFC, sGUI pool) are shared by every label using them and show what was drawn last through
 // them, so a menu draws its highlighted item (the glow filter) after the others.
 #include "gui_util.h"
+#include "lang.h"
+#include "game_addr.h"
 
 #include <bit>
 #include <cstdio>
@@ -59,9 +61,10 @@ void lay_out(ppc::Context& ctx, uint8_t* base, uint32_t obj) {
 
 }  // namespace
 
-uint32_t guest_string(const std::string& s) {
+uint32_t guest_string(const std::string& english) {
     core::GuestMemory* gm = core::GuestMemory::current();
     if (!gm) return 0;
+    const std::string s = tr(english);  // Cha-Cha's texts in the game's language (lang.h)
     const uint32_t n = static_cast<uint32_t>(s.size() + 1);
     const uint32_t g = gm->alloc_hle(n, 4);
     std::memcpy(gm->base() + g, s.c_str(), n);
@@ -113,7 +116,7 @@ uint32_t clone_message(ppc::Context& ctx, uint8_t* base, uint32_t src, uint32_t 
     std::memcpy(base + c, base + src, kMessageSize);
     for (uint32_t off : {0x68u, 0x6Cu, 0x70u, 0xB0u, 0xB4u, 0xD8u, 0xDCu}) ppc::st32(base, c + off, 0);
     for (uint32_t off = 0x100; off < 0x128; off += 4) ppc::st32(base, c + off, 0);
-    const uint32_t empty = ppc::ld32(base, 0x100A7354);  // what clearing a message leaves at +0xB8 / +0xBC
+    const uint32_t empty = ppc::ld32(base, G(0x100A7354));  // what clearing a message leaves at +0xB8 / +0xBC
     ppc::st32(base, c + 0xB8, empty);
     ppc::st32(base, c + 0xBC, empty);
     set_clone_text(ctx, base, c, text);
@@ -202,7 +205,7 @@ void draw_object_as(ppc::Context& ctx, uint8_t* base, uint32_t carrier, uint32_t
 
 void add_draw_hook(DrawHook hook) {
     static std::once_flag once;
-    std::call_once(once, [] { ppc::set_override(0x02AE1A50, &draw_instance); });
+    std::call_once(once, [] { ppc::set_override(G(0x02AE1A50), &draw_instance); });
     g_draw_hooks.push_back(std::move(hook));
 }
 

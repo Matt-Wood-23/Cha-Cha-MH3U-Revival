@@ -21,6 +21,7 @@
 // game's Options screen (walked to: Info, its Options row, A) with Cha-Cha's settings shown in it - one page of
 // the Graphics Settings page each - and its input ours too; B leaves it back to the CFG tab.
 #include "field_gfx.h"
+#include "game_addr.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -38,7 +39,7 @@
 namespace mh3u::game {
 namespace {
 
-constexpr uint32_t kSMenu = 0x10314980;
+constexpr uint32_t kSMenu = G(0x10314980);
 constexpr uint32_t kView = 0x34;
 constexpr uint32_t kOpen = 0x4C, kScreen = 0x52, kTabs = 0x58, kTab = 0x59, kTab16 = 0x84, kRowCount = 0x54, kRowCursor = 0x5C,
                    kRows = 0xE4;
@@ -213,7 +214,7 @@ bool pad_hook(ppc::Context& ctx, uint8_t* base) {
             ppc::st32(base, pad + kPressed, gui::kRight);
             return true;
         }
-        const uint32_t options_text = text("Options");
+        const uint32_t options_text = text(kJpGame ? "オプション" : "Options");  // the game's own row (JP: Menu_jpn 363)
         for (int i = 0; i < static_cast<int16_t>(ppc::ld16(base, menu + kRowCount)) && i < 6; ++i) {
             const uint32_t t = ppc::ld32(base, menu + kRows + static_cast<uint32_t>(i) * kRowSize + 8);
             if (t && std::strcmp(reinterpret_cast<const char*>(base + t), reinterpret_cast<const char*>(base + options_text)) == 0) {
@@ -370,8 +371,8 @@ PPC_FUNC(options_step) {
 
 void register_field_gfx(SettingsPage page) {
     g_page = std::move(page);
-    ppc::set_override(0x026615A8, &list_step);
-    ppc::set_override(0x02664F74, &options_step);
+    ppc::set_override(G(0x026615A8), &list_step);
+    ppc::set_override(G(0x02664F74), &options_step);
     set_field_menu_hook(&pad_hook);
 }
 

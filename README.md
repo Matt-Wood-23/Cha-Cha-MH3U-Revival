@@ -36,6 +36,13 @@ client and points it at the server, so you share Gathering Halls, rooms, chat an
 **Get it (Windows):** download the zip from [Releases](../../releases/latest), extract it, add your dump (US or European,
 update v32) as described in its README.txt, and choose **Network Mode** in game. The zip is set up for the official server.
 
+**The Japanese game (Cha-Cha JP):** a second build, recompiled from **Monster Hunter 3 (tri-) G HD Ver.** (Japanese,
+update v96): `Cha-Cha-JP.exe`, its own zip (`MH3U_ChaCha_JP.zip` in [Releases](../../releases/latest)) and data folder
+(`%APPDATA%\Cha-Cha-JP` when not portable). It plays online with the US and European games, event quests included (a
+Western host's quest shows in English). The MH3U Revival launcher installs either build. To build it: CMake
+`-DMH3U_JP=ON` with the Japanese executable in `extracted/0005000e10104d00_v96/code/` (the recompiler's config is
+`config/jp`).
+
 **Another server:** the server is named in `mh3u_server.txt` in Cha-Cha's data folder (`data\` next to `Cha-Cha.exe`
 in the portable zip, otherwise `%APPDATA%\Cha-Cha`): `host` or `host:port` (port 1223 when left out). The official
 server's address is the `host` in mh3u-revival's

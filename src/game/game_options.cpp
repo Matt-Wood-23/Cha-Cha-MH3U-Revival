@@ -24,6 +24,7 @@
 // Graphics Settings opens through the game's own page change, as Game Settings (state 20) showing our page
 // (settings_page.cpp).
 #include "game_options.h"
+#include "game_addr.h"
 
 #include <algorithm>
 #include <atomic>
@@ -42,12 +43,13 @@ namespace mh3u::game {
 namespace {
 
 constexpr uint32_t kOption = 0x1717C;                          // uIDStartMenu -> uIDOption
-// uIDOption: +0x32C the layout shown (FUN_0275C088 sets 7 for page 8, the list)
-constexpr uint32_t kPlates = 0x2F4, kHelpObj = 0x328, kPage = 0x32C, kListLayout = 7;
+// uIDOption: +0x32C the layout shown (FUN_0275C088 sets 7 for page 8, the list; JP 0: its list has no Language
+// Settings, five rows)
+constexpr uint32_t kPlates = 0x2F4, kHelpObj = 0x328, kPage = 0x32C, kListLayout = V(7, 0);
 constexpr uint32_t kCursor = 0x2D8, kCursorCopy = 0x2D4;       // uIDStartMenu
-constexpr int kRows = 6;
+constexpr int kRows = kJpGame ? 5 : 6;
 // Game Options sounds (bank 8, the floats the screen passes)
-constexpr uint32_t kMoveSound = 3, kDecideSound = 0xD, kSoundF1 = 0x1006F214, kSoundF2 = 0x1006F1F8;
+constexpr uint32_t kMoveSound = 3, kDecideSound = 0xD, kSoundF1 = G(0x1006F214), kSoundF2 = G(0x1006F1F8);
 constexpr uint32_t kGameSettingsState = 0x14;  // the page Graphics Settings shows as
 
 struct Item {
@@ -66,8 +68,9 @@ constexpr const char* kKeyboardLabel = "Keyboard Settings";
 constexpr const char* kKeyboardHelp = "Change keyboard and mouse settings.";
 
 // TV pixels (the GUI's 1920 x 1080): the plates are 106 apart, 608 wide from x 176 (their trees' matrices), so the
-// mirror about x 960 (the same 176 margin on the right) starts 960 further right
-constexpr float kRowStep = 106.0f, kColumnDx = 1920.0f - 2 * 176.0f - 608.0f;
+// mirror about x 960 (the same 176 margin on the right) starts 960 further right. JP's five plates are 116 apart
+// (frame dump 2026-11-30: tops 247, 363, 479, 595, 711).
+constexpr float kRowStep = kJpGame ? 116.0f : 106.0f, kColumnDx = 1920.0f - 2 * 176.0f - 608.0f;
 
 GameOptionsPages g_pages;
 int g_col = 0, g_row = 0;           // guest thread: the column (1 = ours) and our row
@@ -296,7 +299,7 @@ bool draw_list(ppc::Context& ctx, uint8_t* base, uint32_t inst) {
 
 void register_game_options(GameOptionsPages pages) {
     g_pages = std::move(pages);
-    ppc::set_override(0x02763A88, &options_step);
+    ppc::set_override(G(0x02763A88), &options_step);
     gui::add_draw_hook(&draw_list);
     settings_page::install();
 }

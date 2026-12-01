@@ -1,4 +1,5 @@
 #include "dlc_content.h"
+#include "lang.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -112,9 +113,18 @@ std::vector<std::string> gmd_strings(const std::vector<uint8_t>& g) {
     return out;
 }
 
-// a field for the game's '|' lists: no '|', no CR, cut to the parser's room on a UTF-8 boundary
+// the separator of the game's lists: '|' (US / EU), ',' (the JP game: the same fields and widths, "%54[^,]%*c...")
+char g_sep = '|';
+
+// a field for the game's lists: no separator ('|' -> '/', JP ',' -> the Japanese comma), no CR, cut to the parser's
+// room on a UTF-8 boundary
 std::string field(std::string s) {
-    std::replace(s.begin(), s.end(), '|', '/');
+    if (g_sep == '|') {
+        std::replace(s.begin(), s.end(), '|', '/');
+    } else {
+        for (size_t p; (p = s.find(", ")) != std::string::npos;) s.replace(p, 2, "\xE3\x80\x81");  // U+3001
+        for (size_t p; (p = s.find(',')) != std::string::npos;) s.replace(p, 1, "\xE3\x80\x81");
+    }
     s.erase(std::remove(s.begin(), s.end(), '\r'), s.end());
     if (s.size() > kField) {
         size_t n = kField;
@@ -182,7 +192,7 @@ std::string row_line(const Row& r) {
     for (const std::string& s : r.summary) f.push_back(s);   // 27-33
     f.push_back("");                                         // 34
     std::string out;
-    for (const std::string& s : f) out += (s.empty() ? std::string(" ") : s) + "|";  // no empty field (see field())
+    for (const std::string& s : f) out += (s.empty() ? std::string(" ") : s) + g_sep;  // no empty field (see field())
     return out + "\n";
 }
 
@@ -277,16 +287,16 @@ std::string DlcContent::quest_list(bool challenge, const std::string& lang) {
             const game::ModInfo& info = game::mod_info(static_cast<game::Mod>(m));
             Row r;
             r.id = kFirstModQuest + static_cast<uint32_t>(m);
-            r.title = info.name;
-            r.goal = {field(info.goal[0]), field(info.goal[1])};
-            r.locale = game::mod_enabled(static_cast<game::Mod>(m)) ? "On" : "Off";
+            r.title = game::tr(info.name);
+            r.goal = {field(game::tr(info.goal[0])), field(game::tr(info.goal[1]))};
+            r.locale = game::tr(game::mod_enabled(static_cast<game::Mod>(m)) ? "On" : "Off");
             // the page's three numbers (relabelled Solo / Duo / Trio HP, game/dlc_menu.cpp): monster HP for 1-3 hunters
             const bool scaled = game::mod_enabled(game::Mod::QuestScaling);
             r.minutes = scaled ? "65" : "100";
             r.reward = scaled ? "80" : "100";
             r.fee = scaled ? "90" : "100";
             r.client = "Cha-Cha";
-            r.summary = lines(info.summary, 7);
+            r.summary = lines(game::tr(info.summary), 7);
             out += row_line(r);
         }
         return out;
@@ -344,23 +354,42 @@ std::string DlcContent::quest_list(bool challenge, const std::string& lang) {
 
 os::DlcResponse DlcContent::respond(const std::string& url) {
     const std::string name = url.substr(url.find_last_of('/') + 1);
-    // the game's language, from the file it asks for (DLC_..._eng.txt)
-    const size_t us = name.rfind('_'), dot = name.rfind('.');
-    const std::string lang = us != std::string::npos && dot != std::string::npos && dot > us ? name.substr(us + 1, dot - us - 1) : "eng";
+    // which list, and the game's language, from the file it asks for: DLC_<list>_eng.txt (US / EU games), DLC_<list>.txt
+    // (the JP game: Japanese)
+    const std::string stem = name.substr(0, name.find('.'));
+    std::string list, lang = "eng";
+    for (const char* l : {"DLC_Info_Notice", "DLC_Info_Quest", "DLC_Info_Special", "DLC_Info_List", "DLC_Special",
+                          "DLC_EventQuestInfo", "DLC_ChallengeQuestInfo"}) {
+        if (stem == l) {
+            list = l;
+            lang = "jpn";
+            break;
+        }
+        if (starts(stem, (std::string(l) + "_").c_str())) {
+            list = l;
+            lang = stem.substr(list.size() + 1);
+            break;
+        }
+    }
+    g_sep = lang == "jpn" ? ',' : '|';
     const std::string date = std::to_string(today_code());
     // the DLC Menu's notice board: one line each (Content Preview / Quests / Extras headings, here Official / Quests /
     // Mods at the top)
-    if (starts(name, "DLC_Info_Notice_")) return text(date + "|1|0|Official|Capcom's event quests and extras\n");
-    if (starts(name, "DLC_Info_Quest_")) return text(date + "|2|0|Quests|Custom quests from your quest folder\n");
-    if (starts(name, "DLC_Info_Special_")) {
+    auto notice = [&](const char* n, const std::string& title, const std::string& body) {
+        return text(date + g_sep + n + g_sep + "0" + g_sep + field(title) + g_sep + field(body) + "\n");
+    };
+    if (list == "DLC_Info_Notice") return notice("1", game::tr("Official"), game::tr("Capcom's event quests and extras"));
+    if (list == "DLC_Info_Quest") return notice("2", game::tr("Quests"), game::tr("Custom quests from your quest folder"));
+    if (list == "DLC_Info_Special") {
         std::string t;
         for (int m = 0; m < static_cast<int>(game::Mod::Count); ++m)
-            t += std::string(t.empty() ? "" : ", ") + game::mod_info(static_cast<game::Mod>(m)).name + (game::mod_enabled(static_cast<game::Mod>(m)) ? " on" : " off");
-        return text(date + "|3|0|Mods|" + field(t) + "\n");
+            t += std::string(t.empty() ? "" : ", ") +
+                 game::tr_fmt(game::mod_enabled(static_cast<game::Mod>(m)) ? "{1} on" : "{1} off", {game::tr(game::mod_info(static_cast<game::Mod>(m)).name)});
+        return notice("3", game::tr("Mods"), t);
     }
-    if (starts(name, "DLC_Info_List_") || starts(name, "DLC_Special_")) return text("# Cha-Cha: none\n");
-    if (starts(name, "DLC_EventQuestInfo_")) return text(quest_list(false, lang));
-    if (starts(name, "DLC_ChallengeQuestInfo_")) return text(quest_list(true, lang));
+    if (list == "DLC_Info_List" || list == "DLC_Special") return text("# Cha-Cha: none\n");
+    if (list == "DLC_EventQuestInfo") return text(quest_list(false, lang));
+    if (list == "DLC_ChallengeQuestInfo") return text(quest_list(true, lang));
     if (name == "q_" + std::to_string(kTextureDumpQuest) + ".quest" && dump_start_ && dump_progress_) {
         dump_start_();
         os::DlcResponse r;

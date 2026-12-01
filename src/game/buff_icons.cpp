@@ -11,6 +11,7 @@
 // The original runs; when it loaded the countdown, the load becomes the frame count that lasts 21 frames of 30 FPS at
 // the game's frame time (sMain mDeltaTime [0x103CEA44]+0x7C, 2.0 at 30 FPS), so 30 FPS stays exactly the original.
 #include "buff_icons.h"
+#include "game_addr.h"
 
 #include <algorithm>
 #include <cmath>
@@ -23,7 +24,7 @@
 namespace mh3u::game {
 namespace {
 
-constexpr uint32_t kMain = 0x103CEA44, kDeltaTime = 0x7C;  // sMain, its mDeltaTime (1/60 s units)
+constexpr uint32_t kMain = G(0x103CEA44), kDeltaTime = 0x7C;  // sMain, its mDeltaTime (1/60 s units)
 constexpr int kLoad = 20;
 
 // MH3U_BUFF_ICONS_LOG=1: each name plate's icon state address, once (tests_game/test_fps.py polls it)
@@ -57,6 +58,6 @@ PPC_FUNC(icon_step) {
 
 }  // namespace
 
-void register_buff_icons() { ppc::set_override(0x027385E4, &icon_step); }
+void register_buff_icons() { ppc::set_override(G(0x027385E4), &icon_step); }
 
 }  // namespace mh3u::game

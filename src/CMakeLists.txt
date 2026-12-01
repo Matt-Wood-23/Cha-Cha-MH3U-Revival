@@ -7,6 +7,15 @@ add_library(mh3u_game_src STATIC game/boot_prompts.cpp game/boot_prompts.h game/
   game/settings_page.cpp game/settings_page.h
   game/mods.cpp game/mods.h game/dlc_menu.cpp game/dlc_menu.h game/field_gfx.cpp game/field_gfx.h
   game/soft_keyboard.cpp game/soft_keyboard.h game/event_quest_fix.cpp game/event_quest_fix.h
-  game/buff_icons.cpp game/buff_icons.h game/alatreon_turn.cpp game/alatreon_turn.h)
+  game/buff_icons.cpp game/buff_icons.h game/alatreon_turn.cpp game/alatreon_turn.h
+  game/lang.cpp game/lang.h game/game_addr.h)
 target_include_directories(mh3u_game_src PUBLIC game)
 target_link_libraries(mh3u_game_src PUBLIC mh3u_recomp_game mh3u_core)
+if(MH3U_JP)
+  # the US function names this code calls, as the JP executable's (generated: game/jp_symbols.h)
+  if(MSVC)
+    target_compile_options(mh3u_game_src PRIVATE "/FI${CMAKE_CURRENT_SOURCE_DIR}/game/jp_symbols.h")
+  else()
+    target_compile_options(mh3u_game_src PRIVATE -include "${CMAKE_CURRENT_SOURCE_DIR}/game/jp_symbols.h")
+  endif()
+endif()

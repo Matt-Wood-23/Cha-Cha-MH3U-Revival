@@ -27,7 +27,21 @@
 // where the quest number is, rewritten into the Western layout and given the same text as the record, the table's
 // five strings going to the summary's slots in the game's language order (eng fre spa ger ita).
 //
-// MH3U_EVENT_QUEST_FIX=0 turns it off; MH3U_EVENT_QUEST_FIX_LOG=1 logs each JP record and summary.
+// The JP build (MH3U_JP) has the other direction, the pack's JP group: Western records and summaries readable on the
+// JP game, and the revival's event quests loaded at boot (the JP game never reads the save's quest packs):
+//   0x02D93868 the stream read (r3 reader, r4 dest, r5 length); rQuestData::vf10 (0x02076B10) reads each text field
+//   with one call (returns 0x02076BCC name, C58, CF4, D84, E2C, EB0). After the name, the u16 at +2 of the buffered
+//   data is 0 on a Western record (the next string's u32 length) and a text length on a JP one ([u16 number][u32
+//   length]); on a Western record the other four strings of each field are read and dropped (English kept).
+//   0x02059CD4 the board summary from wire order, from 0x0224EB84: a Western summary (number at +0x96, not +0x1E) is
+//   rewritten into the JP layout (one name, the first objective, the six u16 moved).
+//   0x02D637A8 a heap getter; FUN_02165630 (the quest table, once at boot) calls it at 0x021657D8 right after its loop
+//   over quest\quest has filled the table (this+0x48) and the count (0x10314A40). There the list quest\revival and its
+//   q_NNNNN quests are loaded too, loose files (<data>/mods/content/nativeCafe/quest/revival.list and q_NNNNN.quest,
+//   JP layout, written by the launcher) into a bigger table, before the code after the call reads the count.
+//
+// MH3U_EVENT_QUEST_FIX=0 turns it off; MH3U_EVENT_QUEST_FIX_LOG=1 logs each JP record and summary (JP build: each
+// Western record and summary, and the revival quests).
 #include "event_quest_fix.h"
 
 #include <algorithm>
@@ -45,6 +59,11 @@
 
 namespace mh3u::game {
 namespace {
+
+EventQuestFiles g_files;
+bool g_log = false;
+
+#if !MH3U_JP  // the US / EU game: Japanese records and summaries
 
 constexpr size_t kFields = 6, kLangs = 5;
 constexpr uint32_t kHeap = 0x103D612C;
@@ -117,8 +136,6 @@ const std::map<uint32_t, std::array<const char*, kFields>> kJpNames = {
 
 using Fields = std::array<std::array<std::string, kLangs>, kFields>;
 
-EventQuestFiles g_files;
-bool g_log = false;
 std::once_flag g_names_once;
 std::map<uint32_t, Fields> g_names;
 
@@ -389,6 +406,147 @@ PPC_FUNC(summary_from_wire) {
     sub_02059C44__orig(ctx, base);
 }
 
+#else  // MH3U_JP: Western records and summaries, and the revival's event quests
+
+constexpr uint32_t kNameRead = 0x02076BCC;  // returns of rQuestData::vf10's string reads (see the top)
+constexpr std::array<uint32_t, 5> kMoreReads = {0x02076C58, 0x02076CF4, 0x02076D84, 0x02076E2C, 0x02076EB0};
+constexpr uint32_t kBoardCall = 0x0224EB88;    // return of the summary conversion (bl at 0x0224EB84)
+constexpr uint32_t kTableCall = 0x021657DC;    // return of FUN_02165630's heap getter call after its quest loop
+constexpr uint32_t kResources = 0x102CE7D4;    // the resource manager: vtable +0x64 getResource(dti, path, 1)
+constexpr uint32_t kQuestListDti = 0x10311128, kQuestDataDti = 0x103110C8;
+constexpr uint32_t kTableHeap = 0x103D5DC4;    // the heap the quest table comes from: vtable +0x3C alloc, +0x6C free
+constexpr uint32_t kQuestCount = 0x10314A40;   // quests in the table
+constexpr uint32_t kRevivalMax = 150;          // as the pack (it grows the table by 150)
+constexpr const char* kQuestDir = "/vol/content/nativeCafe/quest";
+
+struct Record {
+    uint32_t reader = 0;
+    bool west = false;
+} g_record;
+bool g_table_done = false;
+
+PPC_FUNC(stream_read) {
+    const uint32_t lr = ctx.lr;
+    const bool name = lr == kNameRead;
+    if (!name && std::find(kMoreReads.begin(), kMoreReads.end(), lr) == kMoreReads.end()) {
+        sub_02D93868__orig(ctx, base);
+        return;
+    }
+    const uint32_t reader = ctx.r[3];
+    sub_02D93868__orig(ctx, base);
+    if (name) {
+        g_record = {reader, false};
+        const uint32_t pos = ppc::ld32(base, reader + 8), end = ppc::ld32(base, reader + 0xC);  // buffered data
+        if (pos + 4 <= end) g_record.west = ppc::ld16(base, ppc::ld32(base, reader + 4) + pos + 2) == 0;
+        if (g_log && g_record.west) std::printf("event quest fix: Western quest record\n");
+    }
+    if (g_record.reader != reader || !g_record.west) return;
+    const ppc::Context saved = ctx;
+    ctx.r[1] -= 0x60;
+    const uint32_t scratch = ctx.r[1] + 0x10;  // 0x40 bytes on the guest stack
+    for (int lang = 1; lang < 5; ++lang) {
+        ctx.r[3] = reader;
+        sub_02D93C88(ctx, base);  // the u32 length
+        for (int32_t left = static_cast<int32_t>(ctx.r[3]); left > 0;) {
+            const uint32_t n = static_cast<uint32_t>(std::min<int32_t>(left, 0x40));
+            left -= static_cast<int32_t>(n);
+            ctx.r[3] = reader;
+            ctx.r[4] = scratch;
+            ctx.r[5] = n;
+            sub_02D93868__orig(ctx, base);
+        }
+    }
+    ctx = saved;
+}
+
+// a Western summary (five names at +0, the number at +0x96, five objectives at +0x98, six u16 at +0x1CE) in the JP
+// layout (one name, the number at +0x1E, one objective at +0x20, the six u16 at +0x5E +0x9E +0xDE +0xE0 +0xE2 +0x1DE)
+void to_jp(uint8_t* base, uint32_t sum, uint16_t no) {
+    uint8_t* p = base + sum;
+    std::array<uint16_t, 6> tail{};
+    for (uint32_t i = 0; i < tail.size(); ++i) tail[i] = ppc::ld16(base, sum + 0x1CE + 2 * i);
+    std::memmove(p + 0x20, p + 0x98, 0x3E);
+    std::memset(p + 0x60, 0, 0x17E);
+    p[0x1D] = 0;
+    p[0x5D] = 0;
+    ppc::st16(base, sum + 0x1E, no);
+    const std::array<uint32_t, 6> to = {0x5E, 0x9E, 0xDE, 0xE0, 0xE2, 0x1DE};
+    for (size_t i = 0; i < tail.size(); ++i) ppc::st16(base, sum + to[i], tail[i]);
+    if (g_log) std::printf("event quest fix: Western board summary -> \"%s\"\n", reinterpret_cast<const char*>(p));
+}
+
+PPC_FUNC(summary_from_wire) {
+    if (ctx.lr == kBoardCall) {
+        const uint32_t sum = ctx.r[3];
+        const uint16_t no = ppc::ld16(base, sum - 4);
+        if (ppc::ld16(base, sum + 0x1E) != no && ppc::ld16(base, sum + 0x96) == no) to_jp(base, sum, no);
+    }
+    sub_02059CD4__orig(ctx, base);
+}
+
+// the revival's event quests appended to the quest table (see the top); r31 = FUN_02165630's this
+void add_revival_quests(ppc::Context& ctx, uint8_t* base, uint32_t self) {
+    std::vector<std::string> names = g_files.list ? g_files.list(kQuestDir) : std::vector<std::string>();
+    auto has = [&](const std::string& n) { return std::find(names.begin(), names.end(), n) != names.end(); };
+    if (!has("revival.list")) return;
+    const ppc::Context saved = ctx;
+    ctx.r[1] -= 0x80;
+    const uint32_t path = ctx.r[1] + 0x10;  // 0x40 bytes on the guest stack
+    auto resource = [&](uint32_t dti, const std::string& p) {
+        std::memcpy(base + path, p.c_str(), p.size() + 1);
+        const uint32_t mgr = ppc::ld32(base, kResources);
+        ctx.r[3] = mgr;
+        ctx.r[4] = dti;
+        ctx.r[5] = path;
+        ctx.r[6] = 1;
+        ppc::call_indirect(ctx, base, ppc::ld32(base, ppc::ld32(base, mgr) + 0x64));
+        return ctx.r[3];
+    };
+    const uint32_t heap = ppc::ld32(base, kTableHeap);
+    const uint32_t list = resource(kQuestListDti, "quest\\revival");
+    const uint32_t listed = list ? std::min(ppc::ld32(base, list + 0x64), kRevivalMax) : 0;
+    uint32_t count = ppc::ld32(base, kQuestCount), added = 0;
+    const uint32_t old = ppc::ld32(base, self + 0x48);
+    uint32_t table = 0;
+    if (listed && old) {
+        ctx.r[3] = heap;
+        ctx.r[4] = (count + listed + 1) * 4;
+        ctx.r[5] = 0x10;
+        ppc::call_indirect(ctx, base, ppc::ld32(base, ppc::ld32(base, heap) + 0x3C));
+        table = ctx.r[3];
+    }
+    if (table) {
+        std::memcpy(base + table, base + old, count * 4);
+        const uint32_t entries = ppc::ld32(base, list + 0x70);
+        for (uint32_t i = 0; i < listed; ++i) {
+            const uint32_t no = ppc::ld32(base, ppc::ld32(base, entries + 4 * i) + 4);
+            char file[32];
+            std::snprintf(file, sizeof file, "q_%05u", no);
+            const uint32_t quest = has(std::string(file) + ".quest") ? resource(kQuestDataDti, std::string("quest\\") + file) : 0;
+            if (g_log) std::printf("event quest fix: revival quest %05u %s\n", no, quest ? "loaded" : "missing");
+            if (quest) ppc::st32(base, table + 4 * (count + added++), quest);
+        }
+        ppc::st32(base, table + 4 * (count + added), 0);
+        ppc::st32(base, self + 0x48, table);
+        ppc::st32(base, kQuestCount, count + added);
+        ctx.r[3] = heap;
+        ctx.r[4] = old;
+        ppc::call_indirect(ctx, base, ppc::ld32(base, ppc::ld32(base, heap) + 0x6C));
+    }
+    std::printf("event quest fix: %u revival event quests loaded (%u listed)\n", added, listed);
+    ctx = saved;
+}
+
+PPC_FUNC(quest_table_heap) {
+    if (ctx.lr == kTableCall && !g_table_done) {
+        g_table_done = true;
+        add_revival_quests(ctx, base, ctx.r[31]);
+    }
+    sub_02D637A8__orig(ctx, base);
+}
+
+#endif  // MH3U_JP
+
 bool env_on(const char* name, bool fallback) {
     char* v = nullptr;
     size_t n = 0;
@@ -407,8 +565,14 @@ void register_event_quest_fix(EventQuestFiles files) {
     }
     g_files = std::move(files);
     g_log = env_on("MH3U_EVENT_QUEST_FIX_LOG", false);
+#if MH3U_JP
+    ppc::set_override(0x02D93868, &stream_read);
+    ppc::set_override(0x02059CD4, &summary_from_wire);
+    ppc::set_override(0x02D637A8, &quest_table_heap);
+#else
     ppc::set_override(0x02076B6C, &read_strings);
     ppc::set_override(0x02059C44, &summary_from_wire);
+#endif
 }
 
 }  // namespace mh3u::game

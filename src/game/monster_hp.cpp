@@ -14,6 +14,7 @@
 //   if the current quest has flag 0x100000 or 0x10 (quest data +0x1E4) and sGame+0x1B9 != 1: max HP *= 0.55
 // Current quest data: *(*(sQuest + 0xB050) + 0x3C); its byte +0x24F is the quest rank (sEnemy+0x4284, 0..3).
 #include "monster_hp.h"
+#include "game_addr.h"
 
 #include <cstdio>
 
@@ -23,7 +24,7 @@
 namespace mh3u::game {
 namespace {
 
-constexpr uint32_t kSQuest = 0x1031537C, kSGame = 0x101FDB9C, kSLobby = 0x103147A0;
+constexpr uint32_t kSQuest = G(0x1031537C), kSGame = G(0x101FDB9C), kSLobby = G(0x103147A0);
 
 // HP for the number of hunters on a hub quest (user's choice 2026-10-28, MH4U-style): 1 -> 0.65 ... 4 -> 1.0 of the
 // game's hub HP. Offline there is always one hunter.
@@ -37,7 +38,7 @@ PPC_FUNC(set_max_hp) {
     if (!state) return;
     const uint32_t game_hp = ppc::ld32(base, state + 0x8BC);
     uint32_t quest_id = 0, flags = 0, rank = 0;
-    if (const uint32_t lobby = ppc::ld32(base, kSLobby)) quest_id = ppc::ld16(base, lobby + 0x522C);
+    if (const uint32_t lobby = ppc::ld32(base, kSLobby)) quest_id = ppc::ld16(base, lobby + V(0x522C, 0x5128));
     if (const uint32_t sq = ppc::ld32(base, kSQuest))
         if (const uint32_t cur = ppc::ld32(base, sq + 0xB050))
             if (const uint32_t qd = ppc::ld32(base, cur + 0x3C)) {
@@ -62,6 +63,6 @@ PPC_FUNC(set_max_hp) {
 
 }  // namespace
 
-void register_monster_hp() { ppc::set_override(0x0259FB84, &set_max_hp); }
+void register_monster_hp() { ppc::set_override(G(0x0259FB84), &set_max_hp); }
 
 }  // namespace mh3u::game

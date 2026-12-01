@@ -33,6 +33,7 @@
 // (u16, 0x4000 up) / magnitude (0..0x7FFF, 0 inside the game's dead zone 0x1D4C). Camera options: block +0x697 bit 0
 // flips left / right, bit 1 up / down.
 #include "modern_camera.h"
+#include "game_addr.h"
 
 #include <algorithm>
 #include <array>
@@ -51,7 +52,7 @@ constexpr uint32_t kBlock = 0x8E0, kFrameTime = 0x8E4;  // uGameCamera
 constexpr uint32_t kEye = 0x00, kLook = 0x10, kYawTarget = 0x94, kYaw = 0x9C, kLevel = 0xA8, kReset = 0x12C,
                    kMark = 0x12D, kShakeEye = 0x140, kShakeLook = 0x160, kOptions = 0x697;  // camera block
 constexpr uint32_t kPad = 0xE30;                                                              // player
-constexpr uint32_t kPresets = 0x101FE460, kPresetSize = 0x30;
+constexpr uint32_t kPresets = G(0x101FE460), kPresetSize = 0x30;
 constexpr int kLevels = 6;
 constexpr float kUnitsPerDeg = 65536.0f / 360.0f;
 constexpr float kPi = 3.14159265f;
@@ -69,7 +70,7 @@ bool g_log = false;  // MH3U_CAMERA_LOG=1
 std::atomic<bool> g_modern{false};      // set_modern_camera
 std::atomic<float> g_distance{1.0f};   // set_camera_distance
 
-constexpr uint32_t kSGame = 0x101FDB9C;  // sGame::mpInstance
+constexpr uint32_t kSGame = G(0x101FDB9C);  // sGame::mpInstance
 // Camera Distance's factor now: the setting in the field (quests, free roam), 1 in town
 float distance(const uint8_t* base) {
     const uint32_t game = ppc::ld32(base, kSGame);
@@ -323,8 +324,8 @@ void register_modern_camera() {
     size_t len = 0;
     g_log = _dupenv_s(&e, &len, "MH3U_CAMERA_LOG") == 0 && e && std::string(e) == "1";
     std::free(e);
-    ppc::set_override(0x02288824, &event_camera);
-    ppc::set_override(0x02287D70, &camera_shake);
+    ppc::set_override(G(0x02288824), &event_camera);
+    ppc::set_override(G(0x02287D70), &camera_shake);
 }
 
 }  // namespace mh3u::game

@@ -70,3 +70,4 @@ mods.ini
 
 # run logs (the data folder is the repo when run from a checkout)
 log.txt
+recomp/out_jp/

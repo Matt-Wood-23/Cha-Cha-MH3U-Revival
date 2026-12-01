@@ -10,6 +10,7 @@
 // The original runs; in phase 1 its push is scaled by the hunter's frame time (cUnit+0x1C in 1/60 s, 2.0 at the
 // console's 30 FPS), so 30 FPS stays exactly the original.
 #include "windpress.h"
+#include "game_addr.h"
 
 #include <bit>
 #include <cmath>
@@ -35,6 +36,6 @@ PPC_FUNC(windpress) {
 
 }  // namespace
 
-void register_windpress() { ppc::set_override(0x028ABC3C, &windpress); }
+void register_windpress() { ppc::set_override(G(0x028ABC3C), &windpress); }
 
 }  // namespace mh3u::game

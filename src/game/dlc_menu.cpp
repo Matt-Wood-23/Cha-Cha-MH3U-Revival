@@ -15,6 +15,7 @@
 // The DLC area's states: DAT_1030C0E4 current, DAT_1030C0E8 next; pad bits at sAppPad+0x11C: 0x20 choose, 0x40 back,
 // 0x100 X, 0x200 Y, 0x8000 + (FUN_0200BDE8, FUN_0200DC14). Y on the Mods list: Texture Dump on the download screen.
 #include "dlc_menu.h"
+#include "game_addr.h"
 
 #include <atomic>
 #include <iterator>
@@ -32,8 +33,8 @@
 namespace mh3u::game {
 namespace {
 
-constexpr uint32_t kState = 0x1030C0E4, kNext = 0x1030C0E8, kCursor = 0x1030C128, kRows = 0x1030C1F0,
-                   kRowCount = 0x1030C138, kFadeTarget = 0x1030C120;  // FUN_0200A3BC's state after its fade
+constexpr uint32_t kState = G(0x1030C0E4), kNext = G(0x1030C0E8), kCursor = G(0x1030C128), kRows = G(0x1030C1F0),
+                   kRowCount = G(0x1030C138), kFadeTarget = G(0x1030C120);  // FUN_0200A3BC's state after its fade
 constexpr uint32_t kRowSize = 0x5B8, kRowFlags = 4, kRowQuest = 8, kTicked = 2;
 constexpr uint32_t kPadBack = 0x40, kPadX = 0x100, kPadY = 0x200;
 constexpr uint32_t kMenu = 9, kMenuChosen = 10, kMenuInit = 7, kEventList = 0x21, kList = 0x2A, kListLeft = 0x2D;
@@ -46,7 +47,7 @@ constexpr uint32_t kSlots = 0xCB9C;                        // aDLContents: the s
 // the list's detail panel (FUN_02710998): its page DAT_1030C150 (0-2 of DAT_1030C14C = 3; the list's case 0x2A of
 // FUN_0200DC14 turns it on pad 0x80 / 0x8 at sAppPad+0x11C or +0x154), its "01/03" indicator the object at +0x2D0
 // (FUN_02ADB830(obj, shown))
-constexpr uint32_t kDetailPage = 0x1030C150, kSummaryPage = 2, kPadDetailPage = 0x80 | 0x8, kPageIndicator = 0x2D0;
+constexpr uint32_t kDetailPage = G(0x1030C150), kSummaryPage = 2, kPadDetailPage = 0x80 | 0x8, kPageIndicator = 0x2D0;
 
 struct Label {
     uint32_t index, caller;
@@ -54,22 +55,22 @@ struct Label {
     std::string original;
 };
 // the DLC Menu's buttons and the notice board's headings
-Label g_top[] = {{1, 0x027440B0, "Official", {}}, {2, 0x02744208, "Mods", {}},
-                 {6, 0x0270F458, "Official", {}}, {8, 0x0270F8B0, "Mods", {}}};
+Label g_top[] = {{1, G(0x027440B0), "Official", {}}, {2, G(0x02744208), "Mods", {}},
+                 {6, G(0x0270F458), "Official", {}}, {8, G(0x0270F8B0), "Mods", {}}};
 // the quest list as the Mods list (heading, X button, the detail page's quest-only labels and units)
-Label g_mods[] = {{4, 0x02710AFC, "Mods", {}},      {14, 0x02745B8C, "Texture Dump", {}},     {23, 0x02710FC0, "Status", {}},
-                  {24, 0x0271102C, "Solo HP", {}},  {25, 0x02711098, "Duo HP", {}},   {26, 0x02711104, "Trio HP", {}},
-                  {35, 0x027112B4, "%", {}},        {36, 0x02711314, "%", {}},        {36, 0x02711374, "%", {}},
-                  {27, 0x02711170, "", {}},         {28, 0x027111DC, "", {}},         {29, 0x027117B4, "", {}},
-                  {31, 0x0271188C, "", {}},         {28, 0x027118F8, "", {}},
+Label g_mods[] = {{4, G(0x02710AFC), "Mods", {}},      {14, G(0x02745B8C), "Texture Dump", {}},     {23, G(0x02710FC0), "Status", {}},
+                  {24, G(0x0271102C), "Solo HP", {}},  {25, G(0x02711098), "Duo HP", {}},   {26, G(0x02711104), "Trio HP", {}},
+                  {35, G(0x027112B4), "%", {}},        {36, G(0x02711314), "%", {}},        {36, G(0x02711374), "%", {}},
+                  {27, G(0x02711170), "", {}},         {28, G(0x027111DC), "", {}},         {29, G(0x027117B4), "", {}},
+                  {31, G(0x0271188C), "", {}},         {28, G(0x027118F8), "", {}},
                   // the list's help line, and Texture Dump (Y) on the download screen: its question and its
                   // "Downloading content..."
-                  {129, 0x0200E940, "Tick a mod to switch it on, untick it to\r\nswitch it off. Texture Dump: every texture.", {}},
-                  {55, 0x0200EAAC, "Dump every texture of the game?\r\n(This takes a few minutes.)", {}},
-                  {85, 0x02746684, "Dumping the game's textures...\r\n\r\ninto texture_dump in Cha-Cha's data folder", {}}};
+                  {129, G(0x0200E940), "Tick a mod to switch it on, untick it to\r\nswitch it off. Texture Dump: every texture.", {}},
+                  {55, G(0x0200EAAC), "Dump every texture of the game?\r\n(This takes a few minutes.)", {}},
+                  {85, G(0x02746684), "Dumping the game's textures...\r\n\r\ninto texture_dump in Cha-Cha's data folder", {}}};
 
 // Official's quest lists: the X bar (Download) reads Apply
-Label g_official[] = {{14, 0x02745B8C, "Apply", {}}};
+Label g_official[] = {{14, G(0x02745B8C), "Apply", {}}};
 
 std::atomic<DlcSection> g_section{DlcSection::Top};
 bool g_ticks_set = false;
@@ -225,7 +226,7 @@ struct Box {
     float x0, y0, x1, y1;
     bool has(float x, float y) const { return x >= x0 && x <= x1 && y >= y0 && y <= y1; }
 };
-constexpr uint32_t kCursorWanted = 0x1030C12C, kYesNo = 0x1030C130, kPageRows = 0x1030C134;
+constexpr uint32_t kCursorWanted = G(0x1030C12C), kYesNo = G(0x1030C130), kPageRows = G(0x1030C134);
 constexpr uint32_t kSubmenu = 0x20, kConfirm = 0x30, kDownloading = 0x31, kNotices = 0x55, kSoundMove = 2;
 constexpr uint32_t kPadChoose = 0x20, kPadR = 0x400, kPadL = 0x800, kPadPlus = 0x8000;
 constexpr Box kMenuItems[3] = {{1080, 351, 1530, 437}, {1080, 487, 1530, 573}, {1080, 623, 1530, 709}};
@@ -308,10 +309,10 @@ void pointer(ppc::Context& ctx, uint8_t* base, uint32_t state, uint32_t pad_obj)
 // save check, the connection to Cha-Cha's DLC server, the notice board's fetch); what goes is each wait for A (done
 // here as the game's A branch does it, minus its confirm sound), each minimum time on screen, and the boxes. Errors
 // keep theirs: state 2's offline notice, state 6, the "Retry ?" of state 5 and the error states (0x55...).
-constexpr uint32_t kSub = 0x1030C0F0, kSteps = 0x1030C0FC;  // the state's substate, its steps so far
-constexpr uint32_t kQueuedSub = 0x10164FB4;  // the substate the next state starts in
+constexpr uint32_t kSub = G(0x1030C0F0), kSteps = G(0x1030C0FC);  // the state's substate, its steps so far
+constexpr uint32_t kQueuedSub = G(0x10164FB4);  // the substate the next state starts in
 constexpr uint32_t kIdle = 9;                // a substate states 1 and 4 have no case for: waits for the state change
-constexpr uint32_t kSMenu = 0x10314980;      // sMenu::mpInstance; +0x52 its message kind, +0x2FC the message's text
+constexpr uint32_t kSMenu = G(0x10314980);      // sMenu::mpInstance; +0x52 its message kind, +0x2FC the message's text
 constexpr uint8_t kMessage = 0x1E, kWaitMessage = 0x22;
 
 void skip_notices(uint8_t* base, uint32_t self, uint32_t state) {
@@ -470,9 +471,9 @@ void register_dlc_menu(std::function<void()> on_mods_saved, std::function<void()
     g_on_saved = std::move(on_mods_saved);
     g_on_dump_cancel = std::move(on_dump_cancel);
     for (const Label& l : g_top) set_text(kGroup, l.index, l.text, l.caller);  // the top level as the screen is made
-    ppc::set_override(0x020135F4, &dlc_step);
-    ppc::set_override(0x02743EBC, &labels_step);
-    ppc::set_override(0x02710998, &detail_panel);
+    ppc::set_override(G(0x020135F4), &dlc_step);
+    ppc::set_override(G(0x02743EBC), &labels_step);
+    ppc::set_override(G(0x02710998), &detail_panel);
 }
 
 }  // namespace mh3u::game

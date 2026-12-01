@@ -5,6 +5,7 @@
 // (the help line, plain white text). Input: the pad words of sAppPad right after the pad update (then cleared, so the
 // screen under the keyboard sees no presses) and the menu pointer (menu_mouse.h, set_overlay_hook).
 #include "soft_keyboard.h"
+#include "game_addr.h"
 
 #include "gui_util.h"
 #include "menu_mouse.h"
@@ -23,9 +24,9 @@
 namespace mh3u::game {
 namespace {
 
-constexpr uint32_t kPolygonVtable = 0x100A7E50, kPolygonSize = 0xE0;
+constexpr uint32_t kPolygonVtable = G(0x100A7E50), kPolygonSize = 0xE0;
 // title-menu sounds (the start menu's screens, as settings_page.cpp plays them): cursor move, choose
-constexpr uint32_t kMoveSound = 2, kDecideSound = 0xD, kSoundF1 = 0x1006EBA0, kSoundF2 = 0x1006EB54;
+constexpr uint32_t kMoveSound = 2, kDecideSound = 0xD, kSoundF1 = G(0x1006EBA0), kSoundF2 = G(0x1006EB54);
 // the buttons (VPAD bits, as the game would have read them: host input's bindings and the input script)
 constexpr uint32_t kBtnA = 0x8000, kBtnB = 0x4000, kBtnX = 0x2000, kBtnY = 0x1000, kBtnPlus = 0x8;
 constexpr uint32_t kBtnUp = 0x200 | 0x10000000, kBtnDown = 0x100 | 0x08000000, kBtnRight = 0x400 | 0x20000000,

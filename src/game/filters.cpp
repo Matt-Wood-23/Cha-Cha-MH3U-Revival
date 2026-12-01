@@ -9,6 +9,7 @@
 // effect switched off the draw is skipped, as if the filter had nothing to do this frame; the filters' update and
 // their parameters are untouched, so switching back on needs no reset.
 #include "filters.h"
+#include "game_addr.h"
 
 #include "functions.h"
 
@@ -38,9 +39,9 @@ void set_filters(bool bloom, bool depth_of_field) {
 
 void register_filters(bool bloom, bool depth_of_field) {
     set_filters(bloom, depth_of_field);
-    ppc::set_override(0x02A7830C, &bloom_draw);
-    ppc::set_override(0x02A8504C, &dof_draw);
-    ppc::set_override(0x02A79F90, &bokeh_draw);
+    ppc::set_override(G(0x02A7830C), &bloom_draw);
+    ppc::set_override(G(0x02A8504C), &dof_draw);
+    ppc::set_override(G(0x02A79F90), &bokeh_draw);
 }
 
 }  // namespace mh3u::game

@@ -23,12 +23,23 @@
 
 namespace mh3u::fs {
 
+#if MH3U_JP
+// The JP build (CMake MH3U_JP): recompiled from the Japanese executable, Monster Hunter 3 (tri-) G HD Ver., update v96
+inline constexpr bool kJp = true;
+inline constexpr std::uint64_t kBaseTitleId = 0x0005000010104D00ull;
+inline constexpr std::uint64_t kUpdateTitleId = 0x0005000E10104D00ull;
+inline constexpr std::uint32_t kTargetUpdateVersion = 96;
+inline constexpr const char* kTargetRpxSha1 = "cb908d6807891f4edb5b00fdf2a1d5688ee0b935";
+inline constexpr const char* kRpxName = "MH3G_Cafe.rpx";
+#else
+inline constexpr bool kJp = false;
 inline constexpr std::uint64_t kBaseTitleId = 0x0005000010118300ull;    // Monster Hunter 3 Ultimate (US)
 inline constexpr std::uint64_t kUpdateTitleId = 0x0005000E10118300ull;  // its update
 inline constexpr std::uint32_t kTargetUpdateVersion = 32;
 // SHA-1 of the RPX this port is recompiled from (config/target.txt: US, update v32).
 inline constexpr const char* kTargetRpxSha1 = "d97aabfc5a45362f88dfacb09f23c6dcae6faac2";
 inline constexpr const char* kRpxName = "MH3G_Cafe_US.rpx";
+#endif
 // The European release (update v32): the same game files, its executable differs only in a dozen region functions
 // and in addresses. Its data sections are turned into the US ones at load (runtime/boot/eu_image.cpp, checked byte for
 // byte against the US hashes), and the US code runs on them.

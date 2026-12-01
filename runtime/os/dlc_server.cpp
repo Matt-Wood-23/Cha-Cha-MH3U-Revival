@@ -47,7 +47,11 @@ bool g_log = false;
 // tables are the game's own (in guest memory, the standard pi digits), so they are not copied here. Checked against
 // the game's own MtCipher and SHA-1 (called on our bytes, 2026-11-05).
 constexpr char kKey[] = "Cha-Cha local DLC";
+#if MH3U_JP  // the same standard tables in the JP executable (mapped from US, contents compared 2026-11-30)
+constexpr uint32_t kBlowfishP = 0x102D7D70, kBlowfishS = 0x102D7DB8;
+#else
 constexpr uint32_t kBlowfishP = 0x102D8160, kBlowfishS = 0x102D81A8;
+#endif
 
 struct Blowfish {
     uint32_t p[18], s[4][256];

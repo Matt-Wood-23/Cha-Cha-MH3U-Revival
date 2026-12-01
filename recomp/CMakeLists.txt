@@ -52,7 +52,15 @@ add_library(mh3u_recomp_support STATIC support/unimplemented.cpp support/indirec
 target_link_libraries(mh3u_recomp_support PUBLIC mh3u_ppc_context)
 
 # where the generated C++ goes (a Linux build in WSL keeps its own copy on the Linux disk)
-set(MH3U_RECOMP_OUT ${CMAKE_SOURCE_DIR}/recomp/out CACHE PATH "Generated game code")
+if(MH3U_JP)
+  set(MH3U_RECOMP_OUT ${CMAKE_SOURCE_DIR}/recomp/out_jp CACHE PATH "Generated game code")
+  set(MH3U_RECOMP_CONFIG ${MH3U_REPO_ROOT}/config/jp)
+  set(MH3U_RECOMP_ARGS ${MH3U_REPO_ROOT}/extracted/0005000e10104d00_v96/code/MH3G_Cafe.rpx ${MH3U_RECOMP_CONFIG})
+else()
+  set(MH3U_RECOMP_OUT ${CMAKE_SOURCE_DIR}/recomp/out CACHE PATH "Generated game code")
+  set(MH3U_RECOMP_CONFIG ${MH3U_REPO_ROOT}/config)
+  set(MH3U_RECOMP_ARGS)
+endif()
 set(MH3U_RECOMP_FILES 64)
 set(game_sources ${MH3U_RECOMP_OUT}/stubs.cpp ${MH3U_RECOMP_OUT}/imports.cpp ${MH3U_RECOMP_OUT}/function_table.cpp)
 math(EXPR last "${MH3U_RECOMP_FILES} - 1")
@@ -76,9 +84,9 @@ if(CMAKE_CROSSCOMPILING)
 else()
   add_custom_command(
     OUTPUT ${game_sources} ${MH3U_RECOMP_OUT}/functions.h
-    COMMAND recomp_emit ${MH3U_REPO_ROOT} ${MH3U_RECOMP_OUT} ${MH3U_RECOMP_FILES}
-    DEPENDS recomp_emit ${MH3U_REPO_ROOT}/config/functions.csv ${MH3U_REPO_ROOT}/config/overrides.txt
-    COMMENT "Recompiling the game into recomp/out")
+    COMMAND recomp_emit ${MH3U_REPO_ROOT} ${MH3U_RECOMP_OUT} ${MH3U_RECOMP_FILES} ${MH3U_RECOMP_ARGS}
+    DEPENDS recomp_emit ${MH3U_RECOMP_CONFIG}/functions.csv ${MH3U_RECOMP_CONFIG}/switches.csv ${MH3U_RECOMP_CONFIG}/overrides.txt
+    COMMENT "Recompiling the game into ${MH3U_RECOMP_OUT}")
 endif()
 add_library(mh3u_recomp_game STATIC ${game_sources})
 target_include_directories(mh3u_recomp_game PUBLIC ${MH3U_RECOMP_OUT})

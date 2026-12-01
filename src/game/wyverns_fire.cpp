@@ -23,6 +23,7 @@
 // 120 FPS) firing from the same spot in Moga Woods area 7: 330 / 648 / 1110 units of push-back; with this, 340 / 332 /
 // 328 and 329 / 327 / 328 (the shot's 2.3 s unchanged). tests_game test_bowgun_underwater_recoil.
 #include "wyverns_fire.h"
+#include "game_addr.h"
 
 #include <bit>
 #include <cmath>
@@ -32,8 +33,8 @@
 namespace mh3u::game {
 namespace {
 
-constexpr uint32_t kPushCall = 0x0287786C;  // return address of Wyvern's Fire's push rotate (bl at 0x02877868)
-constexpr uint32_t kGunCall = 0x02857ED8;   // return address of the bowgun recoil push rotate (bl at 0x02857ED4)
+constexpr uint32_t kPushCall = G(0x0287786C);  // return address of Wyvern's Fire's push rotate (bl at 0x02877868)
+constexpr uint32_t kGunCall = G(0x02857ED8);   // return address of the bowgun recoil push rotate (bl at 0x02857ED4)
 
 PPC_FUNC(rotate_y) {
     uint32_t player;
@@ -54,6 +55,6 @@ PPC_FUNC(rotate_y) {
 
 }  // namespace
 
-void register_wyverns_fire() { ppc::set_override(0x0205D6DC, &rotate_y); }
+void register_wyverns_fire() { ppc::set_override(G(0x0205D6DC), &rotate_y); }
 
 }  // namespace mh3u::game

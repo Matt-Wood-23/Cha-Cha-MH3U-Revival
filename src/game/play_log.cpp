@@ -16,6 +16,7 @@
 // The first monster's changed words follow on the "d" line as M<offset>=value; "s" = time ms, sAppPad sticks: raw
 // left x / y, right x / y, strength left / right, angle left / right (hex).
 #include "play_log.h"
+#include "game_addr.h"
 
 #include <chrono>
 #include <cstdio>
@@ -33,7 +34,7 @@
 namespace mh3u::game {
 namespace {
 
-constexpr uint32_t kSMain = 0x103CEA44;  // sMain::mpInstance
+constexpr uint32_t kSMain = G(0x103CEA44);  // sMain::mpInstance
 FILE* g_file = nullptr;
 uint32_t g_frames = 0;
 std::chrono::steady_clock::time_point g_start;
@@ -41,13 +42,13 @@ std::function<void(uint32_t)> g_watch;  // arms the position-write watch on a gu
 constexpr uint32_t kPlayerSize = 0x2900, kPadSize = 0x1600;
 uint32_t g_prev_player = 0, g_prev_pad = 0;
 std::vector<uint8_t> g_old_player, g_old_pad;
-constexpr uint32_t kSEnemy = 0x10313260, kSAppPad = 0x10312BB0;  // sEnemy / sAppPad ::mpInstance
+constexpr uint32_t kSEnemy = G(0x10313260), kSAppPad = G(0x10312BB0);  // sEnemy / sAppPad ::mpInstance
 constexpr uint32_t kMonsterSize = 0x2400;                         // the uEmNNN classes are 0x2230..0x22D0 bytes
 uint32_t g_prev_monster = 0;
 std::vector<uint8_t> g_old_monster;
 // the village talk arrow: the stage's uGameEffectModel (vtable 0x10035CE4, found by the unit log) and its uGameEffect
 // (+0xE38); their changed words go on the "d" line as E<offset> / G<offset>
-constexpr uint32_t kEffectModelVtable = 0x10035CE4, kEffectModelSize = 0xE40, kEffectSize = 0x230;
+constexpr uint32_t kEffectModelVtable = G(0x10035CE4), kEffectModelSize = 0xE40, kEffectSize = 0x230;
 uint32_t g_effect_model = 0, g_prev_model = 0, g_prev_effect = 0;
 std::vector<uint8_t> g_old_model, g_old_effect;
 
@@ -167,9 +168,9 @@ void register_play_log(std::function<void(uint32_t)> watch) {
     g_start = std::chrono::steady_clock::now();
     g_watch = std::move(watch);
     std::printf("play log: %s\n", path.c_str());
-    ppc::set_override(0x0227E138, &camera_pad_copy);
-    ppc::set_override(0x025F2810, &above_head);
-    ppc::set_override(0x02C0E43C, &unit_line);
+    ppc::set_override(G(0x0227E138), &camera_pad_copy);
+    ppc::set_override(G(0x025F2810), &above_head);
+    ppc::set_override(G(0x02C0E43C), &unit_line);
 }
 
 }  // namespace mh3u::game

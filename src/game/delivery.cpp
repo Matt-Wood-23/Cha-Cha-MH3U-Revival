@@ -19,6 +19,7 @@
 // when an item goal's remaining count is in the pouch; goals the pouch cannot yet fill are hidden from it for that
 // call (flag 2 cleared, then set again), so nothing is handed in part by part.
 #include "delivery.h"
+#include "game_addr.h"
 
 #include <cstdint>
 
@@ -29,7 +30,7 @@
 namespace mh3u::game {
 namespace {
 
-constexpr uint32_t kSGame = 0x101FDB9C, kSQuest = 0x1031537C, kSPlayer = 0x10314B80;  // ::mpInstance
+constexpr uint32_t kSGame = G(0x101FDB9C), kSQuest = G(0x1031537C), kSPlayer = G(0x10314B80);  // ::mpInstance
 constexpr uint32_t kState = 0xB050, kGoals = 0x88, kItemGoal = 2;
 constexpr uint32_t kPad = 0xE30, kPouch = 0x4D8, kPouchSlots = 0x24;
 

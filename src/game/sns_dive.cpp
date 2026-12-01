@@ -16,6 +16,7 @@
 // x 0.5: 1.0 at 30 FPS), as wyverns_fire.cpp does, so 30 FPS stays exactly the original. r30 there is the uPlayer
 // (the code reads its pad block from r30 +0xE30 around the call).
 #include "sns_dive.h"
+#include "game_addr.h"
 
 #include <bit>
 #include <cmath>
@@ -25,7 +26,7 @@
 namespace mh3u::game {
 namespace {
 
-constexpr uint32_t kDiveCall = 0x028D4464;  // return address of the SnS dive's push rotate (bl at 0x028D4460)
+constexpr uint32_t kDiveCall = G(0x028D4464);  // return address of the SnS dive's push rotate (bl at 0x028D4460)
 
 PPC_FUNC(rotate_zxy) {
     if (ctx.lr != kDiveCall) {
@@ -41,6 +42,6 @@ PPC_FUNC(rotate_zxy) {
 
 }  // namespace
 
-void register_sns_dive() { ppc::set_override(0x0205DB18, &rotate_zxy); }
+void register_sns_dive() { ppc::set_override(G(0x0205DB18), &rotate_zxy); }
 
 }  // namespace mh3u::game

@@ -17,6 +17,7 @@
 // game's pad trigger and answers Yes; all three are restored afterwards, so in-game saving and the menus after the
 // title are unchanged.
 #include "boot_prompts.h"
+#include "game_addr.h"
 
 #include "dev_anchor.h"
 #include "test_probe.h"
@@ -31,8 +32,8 @@
 namespace mh3u::game {
 namespace {
 
-constexpr uint32_t kSAppPad = 0x10312BB0;       // sAppPad::mpInstance
-constexpr uint32_t kSAppSaveData = 0x101D6D08;  // sAppSaveData::mpInstance
+constexpr uint32_t kSAppPad = G(0x10312BB0);       // sAppPad::mpInstance
+constexpr uint32_t kSAppSaveData = G(0x101D6D08);  // sAppSaveData::mpInstance
 constexpr uint32_t kPadTrigger = 0x11C;          // buttons pressed this frame (0x20 decide, 0x40 cancel): save system
 constexpr uint32_t kMenuTrigger = 0x6C;          // the same for menus (start menu: FUN_02761584(this, 0x20))
 constexpr uint32_t kSaveQuiet = 0x27F931;        // u8: save messages are closed instead of shown
@@ -96,7 +97,7 @@ PPC_FUNC(yes_no_answer) {
 // ---- system notices (aGame::vf5 steps one while it is shown; 1 = still waiting, 0 = done) --------------------------
 // Rewritten from the originals' "decide pressed" branch, minus the confirm sound. Found with MH3U_WATCH_READ on the
 // pad trigger while the controller notice was up (docs/research-log.md 2026-10-26).
-constexpr uint32_t kSGame = 0x101FDB9C, kSID = 0x10314578, kSMenu = 0x10314980;  // ::mpInstance
+constexpr uint32_t kSGame = G(0x101FDB9C), kSID = G(0x10314578), kSMenu = G(0x10314980);  // ::mpInstance
 constexpr uint32_t kOptionController = 0x1D;  // game option: 1 Pro Controller, 0 GamePad
 
 void set_option(ppc::Context& ctx, uint8_t* base, uint32_t option, uint32_t value) {  // FUN_02119ce0(sGame, opt, v)
@@ -174,15 +175,15 @@ void register_boot_prompts(bool enabled) {
             p = *end ? end + 1 : end;
         }
     std::free(env);
-    ppc::set_override(0x027695A0, &start_menu_step);
-    ppc::set_override(0x020E28A0, &yes_no_answer);
-    ppc::set_override(0x02019C0C, &notice_controller_pro);
-    ppc::set_override(0x02019AD4, &notice_controller_pad_a);
-    ppc::set_override(0x02019B70, &notice_controller_pad_b);
-    ppc::set_override(0x02019CA8, &notice_close);
-    ppc::set_override(0x02019D30, &notice_no_controller);
-    ppc::set_override(0x02019E38, &notice_language);
-    ppc::set_override(0x0201A020, &notice_message);
+    ppc::set_override(G(0x027695A0), &start_menu_step);
+    ppc::set_override(G(0x020E28A0), &yes_no_answer);
+    ppc::set_override(G(0x02019C0C), &notice_controller_pro);
+    ppc::set_override(G(0x02019AD4), &notice_controller_pad_a);
+    ppc::set_override(G(0x02019B70), &notice_controller_pad_b);
+    ppc::set_override(G(0x02019CA8), &notice_close);
+    ppc::set_override(G(0x02019D30), &notice_no_controller);
+    if (!kJpGame) ppc::set_override(G(0x02019E38), &notice_language);  // JP: a stub (li r3, 0; blr), never shown
+    ppc::set_override(G(0x0201A020), &notice_message);
 }
 
 }  // namespace mh3u::game

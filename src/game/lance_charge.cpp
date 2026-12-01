@@ -14,6 +14,7 @@
 // (cUnit+0x1C in 1/60 s, x 0.5: 1.0 at 30 FPS), as windpress.cpp scales its push, so 30 FPS stays exactly the original
 // and the one-time cost to start is never scaled.
 #include "lance_charge.h"
+#include "game_addr.h"
 
 #include <bit>
 #include <cmath>
@@ -55,8 +56,8 @@ PPC_FUNC(lance_charge2) {
 }  // namespace
 
 void register_lance_charge() {
-    ppc::set_override(0x028854D8, &lance_charge);
-    ppc::set_override(0x02886090, &lance_charge2);
+    ppc::set_override(G(0x028854D8), &lance_charge);
+    ppc::set_override(G(0x02886090), &lance_charge2);
 }
 
 }  // namespace mh3u::game

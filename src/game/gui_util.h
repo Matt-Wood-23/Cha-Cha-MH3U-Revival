@@ -3,6 +3,7 @@
 #pragma once
 
 #include <cstdint>
+#include "game_addr.h"
 #include <functional>
 #include <initializer_list>
 #include <string>
@@ -11,8 +12,8 @@
 
 namespace mh3u::game::gui {
 
-constexpr uint32_t kSID = 0x10314578, kSAppPad = 0x10312BB0, kSGSound = 0x101D52E0;
-constexpr uint32_t kMessageVtable = 0x100A80F0;  // cGUIObjMessage
+constexpr uint32_t kSID = G(0x10314578), kSAppPad = G(0x10312BB0), kSGSound = G(0x101D52E0);
+constexpr uint32_t kMessageVtable = G(0x100A80F0);  // cGUIObjMessage
 // pad bits (sAppPad +0x6C pressed, +0x80 pressed or repeating): 1 up, 2 down, 4 left, 8 right, 0x10 A, 0x20 B
 constexpr uint32_t kUp = 1, kDown = 2, kLeft = 4, kRight = 8, kDecide = 0x10, kCancel = 0x20;
 

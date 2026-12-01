@@ -21,6 +21,8 @@
 // <data>/save/80000001/cha-cha-item-sets.ini, 5 sets each; choosing Register / Load lists them (with a preview of the
 // highlighted set's items in the help box).
 #include "item_sets.h"
+#include "lang.h"
+#include "game_addr.h"
 
 #include <algorithm>
 #include <atomic>
@@ -44,8 +46,8 @@
 namespace mh3u::game {
 namespace {
 
-constexpr uint32_t kSUserData = 0x10315F50;
-constexpr uint32_t kCounts = 0x10170F30, kLabels = 0x10170F40, kHelp = 0x10170F50;
+constexpr uint32_t kSUserData = G(0x10315F50);
+constexpr uint32_t kCounts = G(0x10170F30), kLabels = G(0x10170F40), kHelp = G(0x10170F50);
 constexpr uint32_t kOption = 6;              // the new option's index
 constexpr uint16_t kLabelBase = 386, kHelpBase = 180;
 constexpr int kMaxStack = 99;                // box stacks
@@ -74,6 +76,21 @@ void play(ppc::Context& ctx, uint8_t* base, Sound id) {
     sub_020BFC74(ctx, base);
     ctx = saved;
 }
+
+// UTF-8 helpers for the texts we build from game text (item names): a cut never splits a character, and widths
+// count as the game draws them - in the JP game every character is a full-width cell, two English letters wide.
+size_t utf8_chars(const std::string& s) {
+    size_t n = 0;
+    for (unsigned char c : s) n += (c & 0xC0) != 0x80;
+    return n;
+}
+std::string utf8_prefix(const std::string& s, size_t chars) {
+    size_t i = 0;
+    for (size_t n = 0; i < s.size(); ++i)
+        if ((static_cast<unsigned char>(s[i]) & 0xC0) != 0x80 && n++ == chars) break;
+    return s.substr(0, i);
+}
+size_t text_width(const std::string& s) { return kJpGame ? 2 * utf8_chars(s) : s.size(); }
 
 void notify(const std::string& s) {
     std::printf("item sets: %s\n", s.c_str());
@@ -183,8 +200,12 @@ void register_set(ppc::Context& ctx, uint8_t* base, int set) {
         return notify("Couldn't save the item set");
     }
     play(ctx, base, kChoose);
-    notify("Item set " + std::to_string(set + 1) + " registered (" + std::to_string(items) + (items == 1 ? " item, " : " items, ") +
-           (p.gunner ? "Gunner's Pouch)" : "Blademaster's Pouch)"));
+    const std::string n = std::to_string(set + 1);
+    if (items == 1)
+        notify(tr_fmt(p.gunner ? "Item set {1} registered (1 item, Gunner's Pouch)" : "Item set {1} registered (1 item, Blademaster's Pouch)", {n}));
+    else
+        notify(tr_fmt(p.gunner ? "Item set {1} registered ({2} items, Gunner's Pouch)" : "Item set {1} registered ({2} items, Blademaster's Pouch)",
+                      {n, std::to_string(items)}));
 }
 
 // What loading a set does, on copies of the pouch and the box: the pouch's items go into the box, then the set's
@@ -247,15 +268,16 @@ void load_set(ppc::Context& ctx, uint8_t* base, int set) {
     const auto it = sets.find(set_key(p, set));
     if (it == sets.end()) {
         play(ctx, base, kError);
-        return notify("Item set " + std::to_string(set + 1) + " is empty");
+        return notify(tr_fmt("Item set {1} is empty", {std::to_string(set + 1)}));
     }
     const uint32_t box = ppc::ld32(base, kSUserData) + 0x1C0, box_slots = box_slot_count(ctx, base, p);
     const Loaded r = simulate_load(read_slots(base, p.addr, p.slots), read_slots(base, box, box_slots), it->second);
     for (uint32_t i = 0; i < box_slots; ++i) write_slot(base, box, i, r.box[i]);
     for (uint32_t i = 0; i < p.slots; ++i) write_slot(base, p.addr, i, r.pouch[i]);
-    const std::string name = "Item set " + std::to_string(set + 1) + " loaded";
+    const std::string n = std::to_string(set + 1);
     play(ctx, base, kChoose);
-    notify(r.short_by ? name + " - " + std::to_string(r.short_by) + " missing (not in the Item Box)" : name);
+    notify(r.short_by ? tr_fmt("Item set {1} loaded - {2} missing (not in the Item Box)", {n, std::to_string(r.short_by)})
+                      : tr_fmt("Item set {1} loaded", {n}));
 }
 
 // Choosing Register / Load turns the sub-list into the list of sets (another level, drawn by the same pop-up): its
@@ -269,7 +291,7 @@ Pouch g_preview_pouch;
 int g_shown_set = -1;          // the set the pouch window shows
 int g_page = 0;                // its page of 8 slots (left / right in the set list)
 constexpr uint16_t kSetLabelBase = 380;
-constexpr uint32_t kHelpCaller = 0x026508C4;  // the box menu's help lookup (FUN_02650890)
+constexpr uint32_t kHelpCaller = G(0x026508C4);  // the box menu's help lookup (FUN_02650890)
 
 void menu_texts() {  // the Register / Load sub-list
     set_text(0x2F, kHelpBase + 1, "Choose a set to register the items\r\nin your pouch as.", kHelpCaller);
@@ -285,21 +307,21 @@ void enter_pick(ppc::Context& ctx, uint8_t* base, uint32_t lobby, Pick pick) {
         if (it != sets.end())
             for (const Slot& s : it->second)
                 if (s.id) items.emplace_back(item_name(ctx, base, s.id), s.count);
-        std::string label = "Set " + std::to_string(k + 1);
+        std::string label;
         if (items.empty()) {
-            label += " (empty)";
+            label = tr_fmt("Set {1} (empty)", {std::to_string(k + 1)});
         } else {
             std::string first = items.front().first;
-            if (first.size() > 16) first = first.substr(0, 15) + ".";
-            label += ": " + first;
+            if (utf8_chars(first) > 16) first = utf8_prefix(first, 15) + ".";
+            label = tr_fmt("Set {1}: {2}", {std::to_string(k + 1), first});
         }
         // the preview: up to three lines of "Name x3, ..."
         std::string preview, line;
         int lines = 0;
         size_t shown = 0;
         for (const auto& [name, n] : items) {
-            const std::string e = name + " x" + std::to_string(n);
-            if (!line.empty() && line.size() + 2 + e.size() > 40) {
+            const std::string e = tr_fmt("{1} x{2}", {name, std::to_string(n)});
+            if (!line.empty() && text_width(line) + 2 + text_width(e) > 40) {
                 if (++lines == 3) break;
                 preview += line + ",\r\n";
                 line.clear();
@@ -308,7 +330,7 @@ void enter_pick(ppc::Context& ctx, uint8_t* base, uint32_t lobby, Pick pick) {
             ++shown;
         }
         if (lines < 3) preview += line;
-        if (shown < items.size()) preview += " ... (" + std::to_string(items.size() - shown) + " more)";
+        if (shown < items.size()) preview += tr_fmt(" ... ({1} more)", {std::to_string(items.size() - shown)});
         if (items.empty()) preview = pick == Pick::Register ? "Empty. Register your pouch here." : "No items registered in this set.";
         set_text(0x2E, kSetLabelBase + k, label);
         set_text(0x2F, kHelpBase + 1 + k, preview, kHelpCaller);
@@ -330,8 +352,8 @@ void enter_pick(ppc::Context& ctx, uint8_t* base, uint32_t lobby, Pick pick) {
     g_page = 0;
     ppc::st16(base, kLabels + kOption * 2, kSetLabelBase);
     ppc::st16(base, kCounts + kOption * 2, kSets);
-    ppc::st16(base, lobby + 0x6F1E, kSets);
-    ppc::st16(base, lobby + 0x6F18, 0);
+    ppc::st16(base, lobby + Lobby(0x6F1E), kSets);
+    ppc::st16(base, lobby + Lobby(0x6F18), 0);
     g_pick = pick;
     play(ctx, base, kChoose);
 }
@@ -342,8 +364,8 @@ void leave_pick(uint8_t* base, uint32_t lobby) {
     menu_texts();
     ppc::st16(base, kLabels + kOption * 2, kLabelBase);
     ppc::st16(base, kCounts + kOption * 2, 2);
-    ppc::st16(base, lobby + 0x6F1E, 2);
-    ppc::st16(base, lobby + 0x6F18, was == Pick::Load ? 1 : 0);
+    ppc::st16(base, lobby + Lobby(0x6F1E), 2);
+    ppc::st16(base, lobby + Lobby(0x6F18), was == Pick::Load ? 1 : 0);
 }
 
 PPC_FUNC(box_menu_step) {
@@ -357,24 +379,24 @@ PPC_FUNC(box_menu_step) {
     }
     // the small box (lobby+0x6F12 set: 3 options, Store / Remove / Combine, the 3-row scroll; FUN_02201508 leaves the
     // camera alone for it) gets the same 7 options with only 0-2 and Item Sets reachable and drawn
-    const bool small = ppc::ld8(base, lobby + 0x6F12) != 0;
-    const uint16_t normal = small ? 3 : 6, count = ppc::ld16(base, lobby + 0x6F1C);
-    if (on && count == normal) ppc::st16(base, lobby + 0x6F1C, 7);
+    const bool small = ppc::ld8(base, lobby + Lobby(0x6F12)) != 0;
+    const uint16_t normal = small ? 3 : 6, count = ppc::ld16(base, lobby + Lobby(0x6F1C));
+    if (on && count == normal) ppc::st16(base, lobby + Lobby(0x6F1C), 7);
     if (!on && count == 7) {  // switched off while the menu is open
-        ppc::st16(base, lobby + 0x6F1C, normal);
-        if (ppc::ld16(base, lobby + 0x6F16) >= normal) ppc::st16(base, lobby + 0x6F16, normal - 1);
+        ppc::st16(base, lobby + Lobby(0x6F1C), normal);
+        if (ppc::ld16(base, lobby + Lobby(0x6F16)) >= normal) ppc::st16(base, lobby + Lobby(0x6F16), normal - 1);
     }
-    const uint16_t before = ppc::ld16(base, lobby + 0x6F16), level = ppc::ld16(base, lobby + 0x6F1A);
+    const uint16_t before = ppc::ld16(base, lobby + Lobby(0x6F16)), level = ppc::ld16(base, lobby + Lobby(0x6F1A));
     sub_021F0E7C__orig(ctx, base);
     // up / down among the options follow the order on screen (Item Sets in row 3, under Combine/Manage Items)
-    const uint16_t after = ppc::ld16(base, lobby + 0x6F16);
-    if (on && level == 0 && ppc::ld16(base, lobby + 0x6F1A) == 0 && ppc::ld16(base, lobby + 0x6F1C) == 7 && after != before &&
+    const uint16_t after = ppc::ld16(base, lobby + Lobby(0x6F16));
+    if (on && level == 0 && ppc::ld16(base, lobby + Lobby(0x6F1A)) == 0 && ppc::ld16(base, lobby + Lobby(0x6F1C)) == 7 && after != before &&
         before < 7) {
         const int step = (after - before + 7) % 7 == 1 ? 1 : (after - before + 7) % 7 == 6 ? -1 : 0;
         const int n = small ? 4 : 7;  // the small box: the first 4 of kOrder (0, 1, 2, Item Sets)
-        if (step) ppc::st16(base, lobby + 0x6F16, kOrder[(std::min(kPos[before], n - 1) + step + n) % n]);
+        if (step) ppc::st16(base, lobby + Lobby(0x6F16), kOrder[(std::min(kPos[before], n - 1) + step + n) % n]);
     }
-    const uint16_t level_now = ppc::ld16(base, lobby + 0x6F1A);
+    const uint16_t level_now = ppc::ld16(base, lobby + Lobby(0x6F1A));
     if (g_pick != Pick::None) {
         // left / right (menu direction bits from FUN_0221A430, with key repeat: 1 up, 2 down, 4 left, 8 right - seen
         // in a window) turn the pouch window's pages, as Store Items turns the box's
@@ -390,19 +412,19 @@ PPC_FUNC(box_menu_step) {
             leave_pick(base, lobby);
         } else if (level == 1 && level_now == 0 && ctx.r[3] == 0) {  // back (B): to Register / Load
             leave_pick(base, lobby);
-            ppc::st16(base, lobby + 0x6F1A, 1);
-        } else if (ctx.r[3] == 1 && ppc::ld16(base, lobby + 0x6F16) == kOption) {
-            const int set = ppc::ld16(base, lobby + 0x6F18);
+            ppc::st16(base, lobby + Lobby(0x6F1A), 1);
+        } else if (ctx.r[3] == 1 && ppc::ld16(base, lobby + Lobby(0x6F16)) == kOption) {
+            const int set = ppc::ld16(base, lobby + Lobby(0x6F18));
             if (g_pick == Pick::Register) register_set(ctx, base, set);
             else load_set(ctx, base, set);
             leave_pick(base, lobby);
-            ppc::st16(base, lobby + 0x6F1A, 0);  // back to the options
+            ppc::st16(base, lobby + Lobby(0x6F1A), 0);  // back to the options
             ctx.r[3] = 0;
         }
         return;
     }
-    if (!on || ctx.r[3] != 1 || ppc::ld16(base, lobby + 0x6F16) != kOption) return;
-    enter_pick(ctx, base, lobby, ppc::ld16(base, lobby + 0x6F18) == 0 ? Pick::Register : Pick::Load);
+    if (!on || ctx.r[3] != 1 || ppc::ld16(base, lobby + Lobby(0x6F16)) != kOption) return;
+    enter_pick(ctx, base, lobby, ppc::ld16(base, lobby + Lobby(0x6F18)) == 0 ? Pick::Register : Pick::Load);
     ctx.r[3] = 0;  // the sub-list stays open, now listing the sets
 }
 
@@ -589,7 +611,7 @@ void find_moved(uint8_t* base, uint32_t maki) {
         const float y = ppc::ldf32(base, obj + 0x84);
         g_moved.push_back({inst, root, obj, vt, y, y});
     };
-    constexpr uint32_t kNull = 0x100A7CB0, kTexture = 0x100A7F30;  // cGUIObjNull, cGUIObjTexture vtables
+    constexpr uint32_t kNull = G(0x100A7CB0), kTexture = G(0x100A7F30);  // cGUIObjNull, cGUIObjTexture vtables
     if (const uint32_t scroll = find_instance(base, maki, 428)) {
         const uint32_t root = ppc::ld32(base, scroll + 0xFC);
         add(scroll, root, nth_child(base, root, 1), kTexture);  // the tan panel
@@ -721,7 +743,7 @@ PPC_FUNC(draw_options) {
 uint32_t g_preview_slots = 0, g_preview_entries = 0;  // guest buffers (made once)
 
 uint32_t pouch_widget(ppc::Context& ctx, uint8_t* base) {
-    const uint32_t ui = call(ctx, base, sub_0213F040, ppc::ld32(base, 0x10314578), 2);  // sID::mpInstance
+    const uint32_t ui = call(ctx, base, sub_0213F040, ppc::ld32(base, G(0x10314578)), 2);  // sID::mpInstance
     return ui ? ppc::ld32(base, ui + 0x94) : 0;
 }
 
@@ -745,7 +767,7 @@ void show_preview(ppc::Context& ctx, uint8_t* base, int set) {
     }
     // sID's pouch-window selector (FUN_0214218C(sID) -> u32): Store Items sets 6 before drawing (8 for other screens;
     // the box menu resets it to 0 when it opens)
-    if (const uint32_t sel = call(ctx, base, sub_0214218C, ppc::ld32(base, 0x10314578), 0)) ppc::st32(base, sel, 6);
+    if (const uint32_t sel = call(ctx, base, sub_0214218C, ppc::ld32(base, G(0x10314578)), 0)) ppc::st32(base, sel, 6);
     const ppc::Context saved = ctx;
     const auto run = [&](auto fn, uint32_t a, uint32_t b, uint32_t c) {
         ctx = saved;
@@ -798,7 +820,7 @@ void show_preview(ppc::Context& ctx, uint8_t* base, int set) {
 void hide_preview(ppc::Context& ctx, uint8_t* base) {
     if (g_shown_set < 0) return;
     g_shown_set = -1;
-    if (const uint32_t sel = call(ctx, base, sub_0214218C, ppc::ld32(base, 0x10314578), 0)) ppc::st32(base, sel, 0);
+    if (const uint32_t sel = call(ctx, base, sub_0214218C, ppc::ld32(base, G(0x10314578)), 0)) ppc::st32(base, sel, 0);
     if (const uint32_t w = pouch_widget(ctx, base)) {  // closed as it was opened: vf+0xE4(widget, 0)
         const ppc::Context saved = ctx;
         ctx.r[3] = w;
@@ -823,8 +845,8 @@ PPC_FUNC(draw_box_menu) {
     const uint16_t option = ppc::ld16(base, state + 6);
     if (option < 3 || option > kOption) return;
     const int slot = option == kOption ? 3 : option + 2;
-    const float row = ppc::ldf32(base, 0x1005C520), extra = ppc::ldf32(base, 0x1005C524), pad = ppc::ldf32(base, 0x1005C530),
-                limit = ppc::ldf32(base, 0x1005C534);
+    const float row = ppc::ldf32(base, G(0x1005C520)), extra = ppc::ldf32(base, G(0x1005C524)), pad = ppc::ldf32(base, G(0x1005C530)),
+                limit = ppc::ldf32(base, G(0x1005C534));
     const float sub_h = static_cast<float>(static_cast<int16_t>(ppc::ld16(base, state + 0xE))) * row + extra;
     const float y_row = static_cast<float>(slot) * row;
     const float y0 = static_cast<float>(static_cast<int32_t>(ppc::ld32(base, screen + 0x106 * 4))) + y_row;
@@ -891,10 +913,10 @@ void register_item_sets(const std::filesystem::path& save_dir, std::function<voi
     set_text(0x2E, kLabelBase + 1, "Load Item Set");
     set_text(0x2F, kHelpBase, "Save your pouch as an item set and\r\nrefill it from the Item Box in one go.", kHelpCaller);
     menu_texts();
-    ppc::set_override(0x021F0E7C, &box_menu_step);
-    ppc::set_override(0x026A6B80, &draw_options);
-    ppc::set_override(0x02687D38, &draw_box_menu);
-    ppc::set_override(0x02AE1E40, &update_transforms);
+    ppc::set_override(G(0x021F0E7C), &box_menu_step);
+    ppc::set_override(G(0x026A6B80), &draw_options);
+    ppc::set_override(G(0x02687D38), &draw_box_menu);
+    ppc::set_override(G(0x02AE1E40), &update_transforms);
 }
 
 void set_frame_capture(std::function<void()> capture) { g_capture = std::move(capture); }

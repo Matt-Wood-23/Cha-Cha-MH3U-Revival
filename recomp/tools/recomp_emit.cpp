@@ -1,5 +1,6 @@
 // Emits recompiled C++ for the game.
-// Usage: recomp_emit <repo root> <out dir> <file count>
+// Usage: recomp_emit <repo root> <out dir> <file count> [<elf/rpx> <config dir>]
+//   default: the US v32 ELF and config/ (the JP build passes its rpx and config/jp)
 // Writes into <out>:
 //   recomp_NN.cpp       emitted functions, exactly <file count> files (round-robin), so build systems know the outputs
 //   functions.h         declarations of every function entry and every import
@@ -42,7 +43,7 @@ static std::string hex8(uint32_t v) {
 
 int main(int argc, char** argv) {
     if (argc < 4) {
-        std::fprintf(stderr, "usage: recomp_emit <repo> <out dir> <file count>\n");
+        std::fprintf(stderr, "usage: recomp_emit <repo> <out dir> <file count> [<elf/rpx> <config dir>]\n");
         return 2;
     }
     stdfs::path repo = argv[1], outdir = argv[2];
@@ -58,7 +59,8 @@ int main(int argc, char** argv) {
              "extern const mh3u::ppc::FunctionEntry kFunctionTable[] = {\n";
     size_t table_count = 0;
 
-    stdfs::path elf = repo / "extracted/0005000e10118300_v32/code/MH3G_Cafe_US.elf";
+    stdfs::path elf = argc > 4 ? stdfs::path(argv[4]) : repo / "extracted/0005000e10118300_v32/code/MH3G_Cafe_US.elf";
+    const stdfs::path config = argc > 5 ? stdfs::path(argv[5]) : repo / "config";
     if (stdfs::exists(elf)) {
         std::string err;
         auto img = recomp::load_image(elf, &err);
@@ -78,7 +80,7 @@ int main(int argc, char** argv) {
             fns.push_back({sc->addr, sc->addr + sc->size, ".syscall", {}});
             entries.insert(sc->addr);
         }
-        std::ifstream csv(repo / "config/functions.csv");
+        std::ifstream csv(config / "functions.csv");
         std::string line;
         std::getline(csv, line);
         while (std::getline(csv, line)) {
@@ -98,7 +100,7 @@ int main(int argc, char** argv) {
 
         // switch tables: bctr -> table slot addresses (inline `b case` instructions), config/switches.csv
         std::map<uint32_t, std::vector<uint32_t>> switches;
-        std::ifstream sw(repo / "config/switches.csv");
+        std::ifstream sw(config / "switches.csv");
         std::getline(sw, line);
         while (std::getline(sw, line)) {
             std::vector<std::string> c;
@@ -126,7 +128,7 @@ int main(int argc, char** argv) {
         // config/overrides.txt: "0xADDR name # note" - functions with hand-written replacements in src/
         std::set<uint32_t> overrides;
         {
-            std::ifstream ov(repo / "config/overrides.txt");
+            std::ifstream ov(config / "overrides.txt");
             for (std::string l; std::getline(ov, l);)
                 if (l.rfind("0x", 0) == 0) overrides.insert(static_cast<uint32_t>(std::stoul(l.substr(0, 10), nullptr, 16)));
         }

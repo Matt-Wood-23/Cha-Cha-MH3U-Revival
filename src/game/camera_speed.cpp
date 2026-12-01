@@ -21,6 +21,7 @@
 // 1.0 at the console's 30 FPS, 0.25 at 120), is what the rest of its update scales by; here it scales these steps
 // too: turns are multiplied by it, the ease becomes 1 - (1 - 2^-shift)^t, so 30 FPS stays bit for bit the original.
 #include "camera_speed.h"
+#include "game_addr.h"
 
 #include <algorithm>
 #include <chrono>
@@ -156,10 +157,10 @@ void register_camera_speed() {
     size_t len = 0;
     g_log = _dupenv_s(&e, &len, "MH3U_CAMERA_LOG") == 0 && e && std::string(e) == "1";
     std::free(e);
-    ppc::set_override(0x0227FFC0, &camera_ease);
-    ppc::set_override(0x02286DE8, &camera_auto_turn);
-    ppc::set_override(0x02286F18, &camera_turn_input);
-    ppc::set_override(0x02286890, &camera_pitch_input);
+    ppc::set_override(G(0x0227FFC0), &camera_ease);
+    ppc::set_override(G(0x02286DE8), &camera_auto_turn);
+    ppc::set_override(G(0x02286F18), &camera_turn_input);
+    ppc::set_override(G(0x02286890), &camera_pitch_input);
     register_modern_camera();  // the Modern Camera mod hooks in through the steps above
 }
 

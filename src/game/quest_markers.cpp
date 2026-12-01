@@ -21,6 +21,7 @@
 // The golden outline: the row's own cursor highlight frame (below). MH3U_QUEST_PROBE=1 logs, while a list is open, its
 // quest ids, every text set on a GUI message with its caller, and the GUI instance drawn with each row's title.
 #include "quest_markers.h"
+#include "game_addr.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -39,7 +40,7 @@
 namespace mh3u::game {
 namespace {
 
-constexpr uint32_t kSUserData = 0x10315F50, kSID = 0x10314578;
+constexpr uint32_t kSUserData = G(0x10315F50), kSID = G(0x10314578);
 
 // Port Tanzia: the quests each urgent waits for (FUN_0214B3B8), and single-quest unlocks
 constexpr uint16_t kTanziaKey[] = {
@@ -89,7 +90,7 @@ bool cleared(ppc::Context& ctx, uint8_t* base, uint16_t quest) {
     return done;
 }
 
-constexpr uint32_t kRowTextCall = 0x026B6530;  // FUN_026B6470's call of setTextLen: a row's title
+constexpr uint32_t kRowTextCall = G(0x026B6530);  // FUN_026B6470's call of setTextLen: a row's title
 constexpr int kRows = 8;
 constexpr uint32_t kBufSize = 512;
 uint32_t g_buf[kRows] = {};      // guest buffers for the marked titles (the message keeps the pointer)
@@ -224,7 +225,7 @@ PPC_FUNC(set_message_text) {  // FUN_02AFF91C (message, text, length)
 // highlight frame shown on a marked row: the flag set (and the vertex colours +0xB0..+0xBC, AABBGGRR, greyed for a
 // cleared quest), every frame before the row draws - draws are deferred, so the state stays until the frame ends; rows
 // no longer marked get the game's own state back. MH3U_QUEST_FRAME picks the pieces shown (2, 3 or 23; default 3).
-constexpr uint32_t kTextureVtable = 0x100A7F30, kShown = 0x02000000;
+constexpr uint32_t kTextureVtable = G(0x100A7F30), kShown = 0x02000000;
 // AABBGGRR. The frame's texture is white: the cursor's gold (about E8A818, from a screenshot) is a tint, and off the
 // cursor the game keeps the frame see-through (alpha 0 in its own colours) - seen 2026-11-10.
 constexpr uint32_t kGold = 0xBF18A8E8, kGrey = 0xBF9A9A9A;  // at 75 % (user 2026-11-10)
@@ -317,7 +318,7 @@ void register_quest_markers() {
     if (_dupenv_s(&e, &len, "MH3U_QUEST_FRAME") == 0 && e) g_frame_pieces = e;
     std::free(e);
     add_frame_hook(&frame);
-    ppc::set_override(0x02AFF91C, &set_message_text);
+    ppc::set_override(G(0x02AFF91C), &set_message_text);
     if (g_probe) gui::add_draw_hook(&probe_draw);  // first: it only logs
     gui::add_draw_hook(&draw_outline);
 }

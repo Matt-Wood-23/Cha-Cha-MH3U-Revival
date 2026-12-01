@@ -15,13 +15,14 @@
 // loop counts 1 at every frame rate; nothing else in the call reads that pointer (FUN_0287F638 and the functions it
 // calls, three levels down).
 #include "hammer_spin.h"
+#include "game_addr.h"
 
 #include "functions.h"
 
 namespace mh3u::game {
 namespace {
 
-constexpr uint32_t kOne = 0x10029C08;  // .rodata float 1.0
+constexpr uint32_t kOne = G(0x10029C08);  // .rodata float 1.0
 
 PPC_FUNC(hammer_spin) {
     const uint32_t pad = ppc::ld32(base, ctx.r[3] + 0xE30);
@@ -37,6 +38,6 @@ PPC_FUNC(hammer_spin) {
 
 }  // namespace
 
-void register_hammer_spin() { ppc::set_override(0x0287F638, &hammer_spin); }
+void register_hammer_spin() { ppc::set_override(G(0x0287F638), &hammer_spin); }
 
 }  // namespace mh3u::game

@@ -15,6 +15,8 @@
 // set in the step), every other row from row 1 with label and value copies of its own, drawn first. Status: wip -
 // checked headless with frame dumps.
 #include "settings_page.h"
+#include "lang.h"
+#include "game_addr.h"
 
 #include <algorithm>
 #include <bit>
@@ -42,11 +44,11 @@ constexpr float kArrowDrop = 29;  // the arrows sit this much below their row's 
 // TV pixels: our rows from y 354, 60 apart (seven rows sit between the page plaque and the panel's bottom with the same
 // margin above and below); the value area (clicks) x 1000-1520 as on the game's page, its middle 1260
 constexpr float kTop = 354, kStep = 60, kBarHeight = 59, kRowX0 = 354, kRowX1 = 1590, kValueX0 = 1000, kValueMid = 1260;
-constexpr uint32_t kSound = 2, kDecideSound = 0xD, kSoundF1 = 0x1006EBA0, kSoundF2 = 0x1006EB54;
+constexpr uint32_t kSound = 2, kDecideSound = 0xD, kSoundF1 = G(0x1006EBA0), kSoundF2 = G(0x1006EB54);
 // The box behind the rows (user 2026-11-06: dark brown, about 25 % opaque): a cGUIObjPolygon of our own (matrix
 // +0x10..+0x4C, its translation +0x40 / +0x44 the top left in TV pixels; size +0xC0 / +0xC4; vertex colours
 // +0xB0..+0xBC).
-constexpr uint32_t kPolygonVtable = 0x100A7E50, kPolygonSize = 0xE0;
+constexpr uint32_t kPolygonVtable = G(0x100A7E50), kPolygonSize = 0xE0;
 // AABBGGRR (user 2026-11-06: dark brown at about 50 %, framed with the help box's own frame): a soft shadow, the panel
 // dark brown darkening downwards
 constexpr uint32_t kShadow = 0x38000000, kFillTop = 0x80152130, kFillBottom = 0x880A121B;
@@ -73,7 +75,7 @@ std::map<std::string, uint32_t> g_strings;
 bool g_installed = false;
 HoverWalk g_walk;                              // the pointer's hover
 // the help box's frame, copied: corner set, top edge, bottom edge (gui objects; per layout)
-constexpr uint32_t kTextureVtable = 0x100A7F30, kTextureSetVtable = 0x100A8010;
+constexpr uint32_t kTextureVtable = G(0x100A7F30), kTextureSetVtable = G(0x100A8010);
 // The help box's frame is a cGUIObjTextureSet (+0x100 entries, +0x104 their texel rectangles x0 y0 x1 y1, drawn 1:1
 // at those coordinates from the set's origin, in a 1200 x 204 frame image: the four 60 x 60 corners - mirrored by
 // reversed rectangles - and a left and a right side piece, 60 x 84) and the braided strip (a cGUIObjTexture, 24 high,
@@ -417,7 +419,7 @@ bool draw(ppc::Context& ctx, uint8_t* base, uint32_t inst) {
 }
 
 std::string header_name(int pg) {
-    std::string name = static_cast<size_t>(pg) < g_page->page_titles.size() ? g_page->page_titles[static_cast<size_t>(pg)] + "  " : "";
+    std::string name = static_cast<size_t>(pg) < g_page->page_titles.size() ? tr(g_page->page_titles[static_cast<size_t>(pg)]) + "  " : "";
     return name + std::to_string(pg + 1) + "/" + std::to_string(g_page->page_starts.size());
 }
 
@@ -426,7 +428,7 @@ std::string header_name(int pg) {
 void install() {
     if (g_installed) return;
     g_installed = true;
-    ppc::set_override(0x0275B3DC, &page_step);
+    ppc::set_override(G(0x0275B3DC), &page_step);
     gui::add_draw_hook(&draw);
     // the box's polygon: a copy of the first cGUIObjPolygon drawn (the main menu's plates have them, shown before
     // any of our pages)

@@ -40,6 +40,7 @@
 #include "texture_dump.h"
 #include "item_sets.h"
 #include "soft_keyboard.h"
+#include "lang.h"
 #include "mods.h"
 #include "menu_mouse.h"
 #include "text_trace.h"
@@ -98,7 +99,7 @@ std::string utf8(const stdfs::path& p) {
     return std::string(u.begin(), u.end());
 }
 
-constexpr uint32_t kEntry = 0x02E84370;           // __rpx_start (ELF e_entry)
+constexpr uint32_t kEntry = fs::kJp ? 0x02E83CC8 : 0x02E84370;  // __rpx_start (ELF e_entry; JP build: its own)
 constexpr uint32_t kMainStackSize = 0x00100000;   // 1 MB
 
 std::map<std::string, uint64_t> g_import_calls;
@@ -375,6 +376,10 @@ int main(int argc, char** argv) {
         err = "Cha-Cha needs your own dump of Monster Hunter 3 Ultimate (US or European) with update v32 to play: a .wua file, or the "
               "game's folders (code, content, meta).\n\nCopy it into a folder named \"game\" in " + utf8(paths.data) +
               " (connect the device to a PC over USB: Android/data/<this app>/files).";
+#elif MH3U_JP
+        err = "Cha-Cha JP needs your own dump of Monster Hunter 3 (tri-) G HD Ver. (Japanese) with update v96 to play: a .wua "
+              "file, or the game's folders (code, content, meta).\n\nPut it in a folder named \"game\" next to Cha-Cha-JP.exe, "
+              "or add a line game=<path to it> to " + utf8(paths.config()) + ".";
 #else
         err = "Cha-Cha needs your own dump of Monster Hunter 3 Ultimate (US or European) with update v32 to play: a .wua file, or the "
               "game's folders (code, content, meta).\n\nPut it in a folder named \"game\" next to Cha-Cha.exe, or add a line "
@@ -520,8 +525,13 @@ int main(int argc, char** argv) {
             std::free(v);
         }
         const std::map<std::string, uint32_t> codes = {{"en", 1}, {"fr", 2}, {"de", 3}, {"it", 4}, {"es", 5}};
-        if (auto it = codes.find(lang); it != codes.end()) os::set_console_language(it->second);
-        std::printf("console language: %s\n", codes.count(lang) ? lang.c_str() : "en");
+        if (fs::kJp) {  // the Japanese game: a Japanese console, the only language its files have
+            os::set_console_language(0);
+            std::printf("console language: ja\n");
+        } else {
+            if (auto it = codes.find(lang); it != codes.end()) os::set_console_language(it->second);
+            std::printf("console language: %s\n", codes.count(lang) ? lang.c_str() : "en");
+        }
     }
     os::register_coreinit_thread(r);
     os::register_input(r);
@@ -572,7 +582,11 @@ int main(int argc, char** argv) {
     // after the DLC server, whose nn_ac / nn_act answers (127.0.0.1, a fixed account) are for its local login only
     r.data_dir = paths.data;  // register_online reads mh3u_server.txt from it
     os::register_online(r);
-    // hand-written game code (src/): replacements of recompiled functions listed in config/overrides.txt
+    // Cha-Cha's own in-game texts: Japanese for the JP game (src/game/lang.h), English otherwise
+    game::set_language(fs::kJp ? "ja" : "en");
+    // hand-written game code (src/): replacements of recompiled functions listed in config/overrides.txt. Written
+    // against the US executable; the JP build maps its addresses (src/game/game_addr.h). Hooks on code or struct
+    // layouts that differ in JP stay US-only until ported (`if (!fs::kJp)`).
     game::register_boot_prompts(settings.skip_boot_notices);
     game::register_filters(settings.bloom, settings.depth_of_field != "off");
     game::register_frame_limit(!headless);  // windowed runs pace frames themselves (FRAME RATE LIMIT)
@@ -588,7 +602,8 @@ int main(int argc, char** argv) {
     game::register_sns_dive();      // the SnS underwater dive's sink by the frame time, not per frame
     game::register_buff_icons();    // the buff icons beside a hunter's name cycle by the frame time, not per frame
     game::register_alatreon_turn(); // Alatreon's running turn by the frame time, not per frame
-    game::register_event_quest_fix({[&vfs](const std::string& dir) {  // a Japanese host's event quests readable
+    // the other version's event quests readable (JP build: also the revival's event quests at boot)
+    game::register_event_quest_fix({[&vfs](const std::string& dir) {
                                         std::vector<std::string> names;
                                         for (const fs::DirEntry& e : vfs.list(dir))
                                             if (!e.is_dir) names.push_back(e.name);
@@ -613,6 +628,9 @@ int main(int argc, char** argv) {
     game::register_text_trace();  // MH3U_TRACE_TEXT: who asks for which text
     game::register_monster_hp();  // Quest Scaling (a mod): monster HP for the hunters on a Port Tanzia quest
     game::register_dlc_menu([] { dlc_content.save_mods(); }, [] { g_texture_dump.cancel(); });  // main menu > DLC: Official / Quests / Mods
+    // JP: the DLC area is the house's Download Content row, which JP hides: Chamberlyne's row table 0x10170AF0 says 2
+    // rows (the table for [sGame]+0x61 == 1 says 3; US says 3 in both). 3 rows shows it, as on US.
+    if (fs::kJp) ppc::st16(mem.base(), 0x10170AF0, 3);
     g_graphics = std::make_unique<boot::GraphicsMenu>(paths, headless ? nullptr : &presenter, settings, [](const boot::Settings&) {});
     g_controls = std::make_unique<boot::ControlsMenu>(boot::ControlsMenu::Kind::Controller);
     g_keys = std::make_unique<boot::ControlsMenu>(boot::ControlsMenu::Kind::Keyboard);
@@ -655,7 +673,7 @@ int main(int argc, char** argv) {
     ppc::Context ctx{};
     const uint32_t stack_top = kStackBase + kMainStackSize;
     ctx.r[1] = stack_top - 0x20;
-    const char* name = "MH3G_Cafe_US.rpx";
+    const char* name = fs::kRpxName;
     uint32_t name_addr = mem.alloc_hle(static_cast<uint32_t>(std::strlen(name) + 1));
     std::memcpy(mem.base() + name_addr, name, std::strlen(name) + 1);
     uint32_t argv_addr = mem.alloc_hle(8, 4);

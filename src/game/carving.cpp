@@ -29,6 +29,7 @@
 // says it was the last, the tool breaks, the pouch takes no more, or the spot is endless (one item, as usual).
 // Status: wip - read in Ghidra 2026-11-10; not yet seen in game.
 #include "carving.h"
+#include "game_addr.h"
 
 #include <cstdint>
 #include <cstdio>
@@ -41,7 +42,7 @@
 namespace mh3u::game {
 namespace {
 
-constexpr uint32_t kSPop = 0x10314C70;  // sPop::mpInstance
+constexpr uint32_t kSPop = G(0x10314C70);  // sPop::mpInstance
 constexpr uint32_t kPad = 0xE30;        // player: its pad / state block
 constexpr int kMaxExtra = 50;           // safety: no spot holds that many
 
@@ -141,8 +142,8 @@ PPC_FUNC(gather_reward) {
 
 void register_carving(std::function<void()> on_obtain) {
     g_on_obtain = std::move(on_obtain);
-    ppc::set_override(0x020ECA2C, &obtain_item);
-    ppc::set_override(0x028BC31C, &gather_reward);
+    ppc::set_override(G(0x020ECA2C), &obtain_item);
+    ppc::set_override(G(0x028BC31C), &gather_reward);
 }
 
 }  // namespace mh3u::game

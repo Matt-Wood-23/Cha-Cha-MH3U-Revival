@@ -211,7 +211,7 @@ std::optional<GameImage> open_game(const std::vector<stdfs::path>& sources, std:
     };
     const Title* base = newest(kBaseTitleId);
     const Title* update = newest(kUpdateTitleId);
-    if (!base && newest(kEuBaseTitleId)) {  // the European release (game_image.h): only when there is no US one
+    if (!kJp && !base && newest(kEuBaseTitleId)) {  // the European release (game_image.h): only when there is no US one
         base = newest(kEuBaseTitleId);
         update = newest(kEuUpdateTitleId);
         g.eu = true;
@@ -243,8 +243,9 @@ std::optional<GameImage> open_game(const std::vector<stdfs::path>& sources, std:
         if (update->version != kTargetUpdateVersion)
             return fail("Found update v" + std::to_string(update->version) + "; this port needs update v" +
                         std::to_string(kTargetUpdateVersion) + ", the last one.");
-        return fail(std::string("The game's executable does not match the ") + (g.eu ? "European" : "US") +
-                    " v32 release (SHA-1 " + g.rpx_sha1 + "). The dump may be modified or damaged: dump it again.");
+        return fail(std::string("The game's executable does not match the ") + (kJp ? "Japanese" : g.eu ? "European" : "US") +
+                    " v" + std::to_string(kTargetUpdateVersion) + " release (SHA-1 " + g.rpx_sha1 +
+                    "). The dump may be modified or damaged: dump it again.");
     }
     return g;
 }

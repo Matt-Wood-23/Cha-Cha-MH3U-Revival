@@ -4,6 +4,13 @@ project(mh3u_pc LANGUAGES C CXX)  # C: the zstd decoder (runtime/fs)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# The Japanese game (Monster Hunter 3 (tri-) G HD Ver., update v96) is a different build of the executable: the JP
+# build recompiles it with its own config (config/jp, from scripts in the MH3U Revival workspace) into recomp/out_jp.
+option(MH3U_JP "Build for the Japanese game (update v96) instead of the US / European one" OFF)
+if(MH3U_JP)
+  add_compile_definitions(MH3U_JP=1)
+endif()
+
 if(MSVC)
   add_compile_options(/W4 /permissive- /utf-8)
 endif()

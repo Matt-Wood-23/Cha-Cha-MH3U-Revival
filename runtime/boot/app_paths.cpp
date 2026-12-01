@@ -12,6 +12,20 @@ namespace {
 
 namespace stdfs = std::filesystem;
 
+// The JP build (the Japanese game) keeps its own non-portable folder: both builds keep their save in save/80000001,
+// and the two games' saves must not meet
+#if MH3U_JP
+constexpr const char* kAppFolder = "Cha-Cha-JP";
+constexpr const char* kConfigHead =
+    "# Cha-Cha JP settings. game = your own dump of Monster Hunter 3 (tri-) G HD Ver. (Japanese) + update v96:\n"
+    "# a .wua file or game folders (code, content, meta). Several game lines are combined.\n";
+#else
+constexpr const char* kAppFolder = "Cha-Cha";
+constexpr const char* kConfigHead =
+    "# Cha-Cha settings. game = your own dump of Monster Hunter 3 Ultimate (US or European) + update v32:\n"
+    "# a .wua file or game folders (code, content, meta). Several game lines are combined.\n";
+#endif
+
 stdfs::path from_utf8(const std::string& s) { return stdfs::path(std::u8string(s.begin(), s.end())); }
 std::string to_utf8(const stdfs::path& p) {
     const auto u = p.u8string();
@@ -71,18 +85,20 @@ AppPaths find_paths(const stdfs::path& exe, const stdfs::path& data_override) {
         p.data = p.repo;
     } else {
 #ifndef _WIN32
-        // $XDG_DATA_HOME/Cha-Cha, by default ~/.local/share/Cha-Cha
+        // $XDG_DATA_HOME/Cha-Cha, by default ~/.local/share/Cha-Cha (JP build: Cha-Cha-JP)
         const char* xdg = std::getenv("XDG_DATA_HOME");
         const char* home = std::getenv("HOME");
-        p.data = xdg && *xdg ? stdfs::path(xdg) / "Cha-Cha" : home ? stdfs::path(home) / ".local" / "share" / "Cha-Cha" : p.exe_dir / "data";
+        p.data = xdg && *xdg ? stdfs::path(xdg) / kAppFolder : home ? stdfs::path(home) / ".local" / "share" / kAppFolder : p.exe_dir / "data";
 #else
         wchar_t* appdata = nullptr;
         size_t len = 0;
         if (_wdupenv_s(&appdata, &len, L"APPDATA") == 0 && appdata) {
-            p.data = stdfs::path(appdata) / "Cha-Cha";
+            p.data = stdfs::path(appdata) / kAppFolder;
+#if !MH3U_JP
             // the folder had the project's earlier name: take it over (settings, saves, caches)
             const stdfs::path old = stdfs::path(appdata) / "MH3U-PC";
             if (!stdfs::exists(p.data, ec) && stdfs::exists(old, ec)) stdfs::rename(old, p.data, ec);
+#endif
         } else {
             p.data = p.exe_dir / "data";
         }
@@ -105,8 +121,7 @@ bool save_game_sources(const AppPaths& p, const std::vector<stdfs::path>& source
     for (auto& kv : read_ini(p.config()))
         if (kv.first != "game") keep.push_back(std::move(kv));
     std::ofstream f(p.config(), std::ios::trunc);
-    f << "# Cha-Cha settings. game = your own dump of Monster Hunter 3 Ultimate (US or European) + update v32:\n"
-         "# a .wua file or game folders (code, content, meta). Several game lines are combined.\n";
+    f << kConfigHead;
     for (const auto& s : sources) {
         std::error_code ec;
         f << "game=" << to_utf8(stdfs::absolute(s, ec)) << '\n';
@@ -146,8 +161,7 @@ bool save_settings(const AppPaths& p, const Settings& s) {
     for (auto& kv : read_ini(p.config()))
         if (kv.first == "game") keep.push_back(std::move(kv));
     std::ofstream f(p.config(), std::ios::trunc);
-    f << "# Cha-Cha settings. game = your own dump of Monster Hunter 3 Ultimate (US or European) + update v32:\n"
-         "# a .wua file or game folders (code, content, meta). Several game lines are combined.\n";
+    f << kConfigHead;
     for (const auto& [k, v] : keep) f << k << '=' << v << '\n';
     f << "skip_boot_notices=" << (s.skip_boot_notices ? 1 : 0) << '\n'
       << "render_scale=" << s.render_scale << '\n'

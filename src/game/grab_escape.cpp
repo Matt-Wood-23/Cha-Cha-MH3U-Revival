@@ -11,13 +11,14 @@
 // The original runs with +0x6BC pointed at a constant 1.0 (0x10029C08) for the call, so every frame rate counts a
 // wiggle as the console does; nothing else reads that pointer.
 #include "grab_escape.h"
+#include "game_addr.h"
 
 #include "functions.h"
 
 namespace mh3u::game {
 namespace {
 
-constexpr uint32_t kOne = 0x10029C08;  // .rodata float 1.0
+constexpr uint32_t kOne = G(0x10029C08);  // .rodata float 1.0
 
 PPC_FUNC(escape_gauge) {
     const uint32_t pad = ppc::ld32(base, ctx.r[3] + 0xE30);
@@ -33,6 +34,6 @@ PPC_FUNC(escape_gauge) {
 
 }  // namespace
 
-void register_grab_escape() { ppc::set_override(0x028B0F70, &escape_gauge); }
+void register_grab_escape() { ppc::set_override(G(0x028B0F70), &escape_gauge); }
 
 }  // namespace mh3u::game

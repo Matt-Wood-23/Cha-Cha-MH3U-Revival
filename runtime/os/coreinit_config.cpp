@@ -13,7 +13,11 @@ namespace {
 
 std::map<std::string, uint32_t> kConfig = {
     {"cafe.language", 1},     // 0 JP, 1 EN, 2 FR, 3 DE, 4 IT, 5 ES, 6 ZH, 7 KO, 8 NL, 9 PT, 10 RU, 11 TW
+#if MH3U_JP
+    {"cafe.cntry_reg", 1},    // Japan (the JP build)
+#else
     {"cafe.cntry_reg", 49},   // USA
+#endif
     {"cafe.eula_agree", 1},
     {"cafe.initial_launch", 2},
 };
@@ -54,12 +58,19 @@ HLE_FUNC(coreinit, UCWriteSysConfig) { ret(ctx, 0); }
 HLE_FUNC(coreinit, MCP_Open) { ret(ctx, 2); }
 HLE_FUNC(coreinit, MCP_Close) { ret(ctx, 0); }
 // MCPError MCP_GetSysProdSettings(handle, MCPSysProdSettings* out): product_area u32 @+0x00, game_region u32 @+0x08
-// (layout from public Wii U headers, unconfirmed in this binary); region bits: 1 JPN, 2 USA, 4 EUR
+// (layout from public Wii U headers, unconfirmed in this binary); region bits: 1 JPN, 2 USA, 4 EUR. The game's online
+// world list keeps a world only if its region attribute has this bit (the revival server lists each world twice: a
+// Western copy for USA / EUR, a Japanese one with a plain name for JPN), so the JP build must say JPN.
+#if MH3U_JP
+constexpr uint32_t kRegion = 1;
+#else
+constexpr uint32_t kRegion = 2;
+#endif
 HLE_FUNC(coreinit, MCP_GetSysProdSettings) {
     const uint32_t out = arg(ctx, 1);
     std::memset(base + out, 0, 0x46);
-    ppc::st32(base, out + 0x00, 2);
-    ppc::st32(base, out + 0x08, 2);
+    ppc::st32(base, out + 0x00, kRegion);
+    ppc::st32(base, out + 0x08, kRegion);
     ret(ctx, 0);
 }
 HLE_FUNC(coreinit, UCDeleteSysConfig) { ret(ctx, 0); }

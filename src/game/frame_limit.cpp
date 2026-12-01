@@ -10,6 +10,7 @@
 // setting) the host decides the frame rate, so the limiter returns at once; headless runs keep it (game pacing, so
 // frame-numbered input scripts stay in step).
 #include "frame_limit.h"
+#include "game_addr.h"
 
 #include "functions.h"
 
@@ -26,7 +27,7 @@ PPC_FUNC(frame_limit) {
 
 void register_frame_limit(bool own_pacing) {
     g_own_pacing = own_pacing;
-    ppc::set_override(0x02BBFD3C, &frame_limit);
+    ppc::set_override(G(0x02BBFD3C), &frame_limit);
 }
 
 }  // namespace mh3u::game

@@ -16,6 +16,7 @@
 // When the yaw moved by exactly one of the four steps since it was noted, the step is scaled by the monster's frame
 // time (cUnit+0x1C in 1/60 s, x 0.5: 1.0 at 30 FPS), so 30 FPS stays exactly the original.
 #include "alatreon_turn.h"
+#include "game_addr.h"
 
 #include <cmath>
 
@@ -25,7 +26,7 @@ namespace mh3u::game {
 namespace {
 
 constexpr uint32_t kStatus = 0x1BE0, kYaw = 0x94;
-constexpr uint32_t kBefore1 = 0x0249AB08, kAfter1 = 0x0249ABD8, kBefore2 = 0x0249AF38, kAfter2 = 0x0249AFE0;
+constexpr uint32_t kBefore1 = G(0x0249AB08), kAfter1 = G(0x0249ABD8), kBefore2 = G(0x0249AF38), kAfter2 = G(0x0249AFE0);
 
 struct Noted {
     uint32_t s = 0, yaw = 0;
@@ -69,9 +70,9 @@ PPC_FUNC(after_state2) {
 }  // namespace
 
 void register_alatreon_turn() {
-    ppc::set_override(0x025B9038, &motion_window);
-    ppc::set_override(0x025D24B8, &before_state2);
-    ppc::set_override(0x0249A6D8, &after_state2);
+    ppc::set_override(G(0x025B9038), &motion_window);
+    ppc::set_override(G(0x025D24B8), &before_state2);
+    ppc::set_override(G(0x0249A6D8), &after_state2);
 }
 
 }  // namespace mh3u::game

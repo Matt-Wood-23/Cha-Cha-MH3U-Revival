@@ -9,6 +9,8 @@
 // MH3U_TRACE_TEXT=<first>-<last>[:<group>] logs each (group, index, caller) once for indices in [first, last]
 // (and that group), e.g. MH3U_TRACE_TEXT=389-394:46 for the item box menu's options (GUI\font\lobby\Shop text).
 #include "text_trace.h"
+#include "lang.h"
+#include "game_addr.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -71,7 +73,7 @@ PPC_FUNC(get_text) {
 }
 
 void install() {
-    if (!g_installed) ppc::set_override(0x02141DE0, &get_text);
+    if (!g_installed) ppc::set_override(G(0x02141DE0), &get_text);
     g_installed = true;
 }
 
@@ -98,7 +100,7 @@ void set_text(uint32_t group, uint32_t index, const std::string& utf8, uint32_t 
     {
         std::lock_guard g(g_m);
         Replacement& r = g_replace[{group, index, caller}];
-        r.text = utf8;  // its guest copy is refreshed at the next lookup - and now, when it fits: text objects that
+        r.text = tr(utf8);  // (in the game's language, lang.h) its guest copy is refreshed at the next lookup - and now, when it fits: text objects that
                         // were given that copy keep pointing at it, so labels already on screen change too
         if (r.guest && r.text.size() + 1 <= r.cap)
             if (core::GuestMemory* gm = core::GuestMemory::current()) std::memcpy(gm->base() + r.guest, r.text.c_str(), r.text.size() + 1);

@@ -22,6 +22,7 @@
 // MH3U_MENU_PROBE=1 logs the menu state fields when they change and the callers of FUN_0221A430 in each frame, for
 // mapping more menus.
 #include "menu_mouse.h"
+#include "game_addr.h"
 
 #include <algorithm>
 #include <atomic>
@@ -46,10 +47,11 @@
 namespace mh3u::game {
 namespace {
 
-constexpr uint32_t kSGame = 0x101FDB9C, kSMenu = 0x10314980, kSID = 0x10314578, kSLobby = 0x103147A0, kSAppPad = 0x10312BB0;
+constexpr uint32_t kSGame = G(0x101FDB9C), kSMenu = G(0x10314980), kSID = G(0x10314578), kSLobby = G(0x103147A0), kSAppPad = G(0x10312BB0);
 constexpr int kCloseFrames = 8;
 
 constexpr int kHoverFrames = 3;  // a hover menu that stopped calling menu_pointer gives clicks back after this
+constexpr int kGameOptionRows = kJpGame ? 5 : 6;  // the title's Game Options list (JP has no Language Settings)
 
 Pointer g_pointer;
 bool g_probe = false;
@@ -70,7 +72,7 @@ struct Field {
 Field g_fields[] = {
     {"game+48", kSGame, 0x48, 1}, {"menu+34", kSMenu, 0x34, 1},   {"menu+35", kSMenu, 0x35, 1},
     {"menu+4C", kSMenu, 0x4C, 1}, {"id+354", kSID, 0x354, 4},     {"id+368", kSID, 0x368, 4},
-    {"lobby+5450", kSLobby, 0x5450, 1}, {"lobby+6F10", kSLobby, 0x6F10, 1},
+    {"lobby+5450", kSLobby, Lobby(0x5450), 1}, {"lobby+6F10", kSLobby, Lobby(0x6F10), 1},
     {"menu+59", kSMenu, 0x59, 1}, {"menu+52", kSMenu, 0x52, 1}, {"menu+204", kSMenu, 0x204, 4},
 };
 uint32_t g_frame = 0;
@@ -216,7 +218,7 @@ void learn(uint8_t* base) {
     if (!g_learn_due || g_frame != g_learn_due) return;
     g_learn_due = 0;
     const uint32_t lobby = ppc::ld32(base, kSLobby);
-    std::printf("menu learn: frame %u, lobby mode %u, screenshot; directions read by:", g_frame, lobby ? ppc::ld8(base, lobby + 0x5450) : 0);
+    std::printf("menu learn: frame %u, lobby mode %u, screenshot; directions read by:", g_frame, lobby ? ppc::ld8(base, lobby + Lobby(0x5450)) : 0);
     for (uint32_t c : g_learn_new) std::printf(" %08X", c);
     std::printf("\n");
     std::fflush(stdout);
@@ -395,10 +397,12 @@ const std::vector<Screen>& screens() {
         slot.jump = true;  // Character Select's slots and cursor
         v.push_back(slot);
         // Game Options: Monitor, Sound, Effect, Controller, Keyboard (the game's Game Settings), Language, then
-        // Cha-Cha's right column (Display / Graphics Settings; game_options.cpp), its mirror about x 960; items 6, 7
-        Screen options{"game options", Source::OptionPage, 8, 0x330, 2, false, true, rows(6, 175, 790, 190, 92, 106)};
-        for (const Box& b : rows(2, 1130, 1745, 190, 92, 106)) options.items.push_back(b);  // 175-790 mirrored
-        for (int i = 0; i < 8; ++i) options.grid.push_back({i < 6 ? i : i - 6, i / 6});
+        // Cha-Cha's right column (Display / Graphics Settings; game_options.cpp), its mirror about x 960; items 6, 7.
+        // JP: no Language, five rows from y 247, 84 high, 116 apart (frame dump 2026-11-30); items 5, 6
+        const float top = kJpGame ? 247.0f : 190.0f, high = kJpGame ? 84.0f : 92.0f, step = kJpGame ? 116.0f : 106.0f;
+        Screen options{"game options", Source::OptionPage, 8, 0x330, 2, false, true, rows(kGameOptionRows, 175, 790, top, high, step)};
+        for (const Box& b : rows(2, 1130, 1745, top, high, step)) options.items.push_back(b);  // 175-790 mirrored
+        for (int i = 0; i < kGameOptionRows + 2; ++i) options.grid.push_back({i < kGameOptionRows ? i : i - kGameOptionRows, i / kGameOptionRows});
         v.push_back(options);
         // Sound Settings: Music / SFX volume, 7 bars (levels 0-7 at +0x360 / +0x364)
         Screen sound{"sound", Source::OptionPage, 18, 0x368, 4, false, false, {{354, 366, 1590, 495}, {354, 600, 1590, 729}}};
@@ -698,7 +702,7 @@ void screen_hover(uint8_t* base) {
                                              : static_cast<int>(ppc::ld32(base, holder + s->cursor));
     int raw = s->page ? cursor % s->page : cursor;
     if (s->source == Source::OptionPage && s->key == 8)  // Game Options: Cha-Cha's column has a cursor of its own
-        if (const int right = game_options_right_row(); right >= 0) raw = 6 + right;
+        if (const int right = game_options_right_row(); right >= 0) raw = kGameOptionRows + right;
     int at = raw;  // the item the cursor is on
     if (!s->values.empty()) {
         at = -1;
@@ -895,16 +899,16 @@ float g_opt_x = -1, g_opt_y = -1;
 
 PPC_FUNC(lobby_options) {
     const uint32_t list = static_cast<uint32_t>(ctx.r[4]), lobby = ppc::ld32(base, kSLobby);
-    const uint8_t mode = lobby ? ppc::ld8(base, lobby + 0x5450) : 0;
+    const uint8_t mode = lobby ? ppc::ld8(base, lobby + Lobby(0x5450)) : 0;
     float x = 0, y = 0;
     if (list && mode && g_pointer.tap && menu_pointer(x, y)) {
         // where the scroll is drawn depends on the facility: told apart by the caller (MH3U_MENU_PROBE lines)
         const bool arena = mode == 29;
         float x0 = arena ? 1290.0f : 1280.0f, x1 = arena ? 1720.0f : 1740.0f, top = arena ? 277.0f : 272.0f,
               step = arena ? 127.0f : 54.0f, half = arena ? 40.0f : 25.0f;
-        if (ctx.lr == 0x021C4B48) x0 = 1416, x1 = 1830, top = 306, step = 52;  // house: Furnishings / Gallery / DLC
-        if (ctx.lr == 0x021C4834) x0 = 202, x1 = 634, top = 274, step = 53;   // house Furnishings: Place / Remove (left)
-        if (ctx.lr == 0x021C436C || ctx.lr == 0x021C4424) x0 = 202, x1 = 634, top = 274, step = 53;  // Remove's menus
+        if (ctx.lr == G(0x021C4B48)) x0 = 1416, x1 = 1830, top = 306, step = 52;  // house: Furnishings / Gallery / DLC
+        if (ctx.lr == G(0x021C4834)) x0 = 202, x1 = 634, top = 274, step = 53;   // house Furnishings: Place / Remove (left)
+        if (ctx.lr == G(0x021C436C) || ctx.lr == G(0x021C4424)) x0 = 202, x1 = 634, top = 274, step = 53;  // Remove's menus
         const int count = static_cast<int16_t>(ppc::ld16(base, list + 0xE)), cursor = static_cast<int16_t>(ppc::ld16(base, list + 4));
         int item = -1;
         if (x >= x0 && x <= x1)
@@ -998,11 +1002,11 @@ float g_shop_x = -1, g_shop_y = -1;
 
 PPC_FUNC(shop_list) {
     const uint32_t lobby = static_cast<uint32_t>(ctx.r[3]);
-    if (lobby && ppc::ld8(base, lobby + 0x5551) == 0) {
-        const int count = static_cast<int16_t>(ppc::ld16(base, lobby + 0x5564));
-        const int cursor = static_cast<int16_t>(ppc::ld16(base, lobby + 0x5558));
+    if (lobby && ppc::ld8(base, lobby + Lobby(0x5551)) == 0) {
+        const int count = static_cast<int16_t>(ppc::ld16(base, lobby + Lobby(0x5564)));
+        const int cursor = static_cast<int16_t>(ppc::ld16(base, lobby + Lobby(0x5558)));
         hover_apply(ctx, base, hover_cells({1470, 273, 0, 54, 280, 25, 1, 8}, count, g_shop_x, g_shop_y), cursor,
-                    lobby + 0x5558);
+                    lobby + Lobby(0x5558));
     }
     sub_02217F10__orig(ctx, base);
 }
@@ -1061,19 +1065,19 @@ float g_smithy_x = -1, g_smithy_y = -1;
 
 PPC_FUNC(smithy_list) {
     const uint32_t lobby = static_cast<uint32_t>(ctx.r[3]);
-    if (lobby && ppc::ld8(base, lobby + 0x5829) == 0 && ppc::ld8(base, lobby + 0x5C60) != 4 &&
-        static_cast<int16_t>(ppc::ld16(base, lobby + 0x5DC8)) <= 0) {
-        const int count = static_cast<int16_t>(ppc::ld16(base, lobby + 0x5950));
-        const int cursor = static_cast<int16_t>(ppc::ld16(base, lobby + 0x5944));
+    if (lobby && ppc::ld8(base, lobby + Lobby(0x5829)) == 0 && ppc::ld8(base, lobby + Lobby(0x5C60)) != 4 &&
+        static_cast<int16_t>(ppc::ld16(base, lobby + Lobby(0x5DC8))) <= 0) {
+        const int count = static_cast<int16_t>(ppc::ld16(base, lobby + Lobby(0x5950)));
+        const int cursor = static_cast<int16_t>(ppc::ld16(base, lobby + Lobby(0x5944)));
         const Hover h = hover_cells({1471, 274, 0, 53.8f, 281, 25, 1, 8}, count, g_smithy_x, g_smithy_y);
         if (h.item >= 0 && (h.moved || h.click) && h.item != cursor) {
-            ppc::st16(base, lobby + 0x5944, static_cast<uint16_t>(h.item));
+            ppc::st16(base, lobby + Lobby(0x5944), static_cast<uint16_t>(h.item));
             cursor_sound(ctx, base);
             const ppc::Context saved = ctx;
             ctx.r[3] = lobby;
             sub_021CCDD4(ctx, base);
             ctx.r[3] = lobby;
-            ctx.r[4] = lobby + 0x5828;
+            ctx.r[4] = lobby + Lobby(0x5828);
             sub_021CDCF0(ctx, base);
             ctx = saved;
         }
@@ -1105,14 +1109,14 @@ float g_furn_x = -1, g_furn_y = -1;
 
 PPC_FUNC(furnishing_list) {
     const uint32_t lobby = static_cast<uint32_t>(ctx.r[3]);
-    if (lobby && ppc::ld8(base, lobby + 0x6EB8) == 0) {
-        const int page = static_cast<int16_t>(ppc::ld16(base, lobby + 0x6EBA));
-        const int count = ctx.r[5] == 0 ? static_cast<int16_t>(ppc::ld16(base, lobby + 0x6EC4))
-                                        : std::min(8, static_cast<int16_t>(ppc::ld16(base, lobby + 0x6F00)) - page * 8);
-        const int cursor = ppc::ld8(base, lobby + 0x6EB9);
+    if (lobby && ppc::ld8(base, lobby + Lobby(0x6EB8)) == 0) {
+        const int page = static_cast<int16_t>(ppc::ld16(base, lobby + Lobby(0x6EBA)));
+        const int count = ctx.r[5] == 0 ? static_cast<int16_t>(ppc::ld16(base, lobby + Lobby(0x6EC4)))
+                                        : std::min(8, static_cast<int16_t>(ppc::ld16(base, lobby + Lobby(0x6F00))) - page * 8);
+        const int cursor = ppc::ld8(base, lobby + Lobby(0x6EB9));
         const Hover h = hover_cells({1620, 308, 0, 51.84f, 204, 25, 1, 8}, count, g_furn_x, g_furn_y);
         if (h.item >= 0 && (h.moved || h.click) && h.item != cursor) {
-            base[lobby + 0x6EB9] = static_cast<uint8_t>(h.item);
+            base[lobby + Lobby(0x6EB9)] = static_cast<uint8_t>(h.item);
             cursor_sound(ctx, base);
         }
         if (h.click) ctx.r[4] |= 0x10;
@@ -1138,7 +1142,7 @@ PPC_FUNC(canteen_list) {
 // Quest Supply Box, FUN_02863258(player?, state): open while state+0xBAE != 0; the cursor is the byte +0x6BF of the
 // quest's supply data (FUN_02166A14(sQuest), items at +0x6C0, 4 bytes each): 8 x 5 cells, left / right 1, up / down 8
 // (FUN_025F5318 shows the item at it). Cells centred at x 1288 + 51.9 * col, y 237 + 52 * row.
-constexpr uint32_t kSQuest = 0x1031537C;
+constexpr uint32_t kSQuest = G(0x1031537C);
 float g_supply_x = -1, g_supply_y = -1;
 
 PPC_FUNC(supply_box) {
@@ -1184,11 +1188,11 @@ float g_names_x = -1, g_names_y = -1;
 
 PPC_FUNC(farm_names) {
     const uint32_t lobby = static_cast<uint32_t>(ctx.r[3]);
-    if (lobby && ppc::ld8(base, lobby + 0x7FC0) == 1) {
-        const int count = static_cast<int16_t>(ppc::ld16(base, lobby + 0x7FCA));
-        const int cursor = static_cast<int16_t>(ppc::ld16(base, lobby + 0x7FC2));
+    if (lobby && ppc::ld8(base, lobby + Lobby(0x7FC0)) == 1) {
+        const int count = static_cast<int16_t>(ppc::ld16(base, lobby + Lobby(0x7FCA)));
+        const int cursor = static_cast<int16_t>(ppc::ld16(base, lobby + Lobby(0x7FC2)));
         hover_apply(ctx, base, hover_cells({1510, 272, 0, 54, 230, 25, 1, 5}, count, g_names_x, g_names_y), cursor,
-                    lobby + 0x7FC2);
+                    lobby + Lobby(0x7FC2));
     }
     sub_022101F4__orig(ctx, base);
 }
@@ -1197,14 +1201,14 @@ PPC_FUNC(farm_names) {
 // view = sLobby+0x7FEC): the Felyne shown, view+0x38 of sUserData+0x5E78 (left / right, touch tabs 0x35-0x37); after
 // a change the game redraws the status panel (FUN_021D3E1C(sLobby, view)) - so does the hover. The tabs sit above the
 // panel: the first centred at 1157,217 (window session screenshot, 2026-11-03), the next ones taken as 250 apart.
-constexpr uint32_t kSUserData = 0x10315F50;
+constexpr uint32_t kSUserData = G(0x10315F50);
 float g_farm_x = -1, g_farm_y = -1;
 
 PPC_FUNC(farm_stats) {
     const uint32_t lobby = static_cast<uint32_t>(ctx.r[3]), view = static_cast<uint32_t>(ctx.r[4]);
     const uint32_t user = ppc::ld32(base, kSUserData);
     if (lobby && view && user) {
-        const int count = ppc::ld8(base, user + 0x5E78);
+        const int count = ppc::ld8(base, user + V(0x5E78, 0x617C));
         const int cursor = static_cast<int16_t>(ppc::ld16(base, view + 0x38));
         const Hover h = hover_cells({1157, 217, 250, 0, 120, 35, 3, 1}, count, g_farm_x, g_farm_y);
         if (h.item >= 0 && (h.moved || h.click) && h.item != cursor) {
@@ -1324,26 +1328,26 @@ float g_crop_x = -1, g_crop_y = -1;
 PPC_FUNC(crop_box) {
     const uint32_t lobby = static_cast<uint32_t>(ctx.r[3]);
     if (lobby) {
-        const uint8_t state = ppc::ld8(base, lobby + 0x693C);
+        const uint8_t state = ppc::ld8(base, lobby + Lobby(0x693C));
         if (state == 0) {
-            const int cursor = ppc::ld8(base, lobby + 0x693E);
+            const int cursor = ppc::ld8(base, lobby + Lobby(0x693E));
             Hover h = hover_cells({422, 360, 0, 54, 220, 25, 1, 3}, 3, g_crop_x, g_crop_y);
-            if (h.item >= 0 && h.item != 2 && ppc::ld32(base, lobby + 0x6958) == 0) h.item = -1, h.click = false;
+            if (h.item >= 0 && h.item != 2 && ppc::ld32(base, lobby + Lobby(0x6958)) == 0) h.item = -1, h.click = false;
             if (h.item >= 0 && (h.moved || h.click) && h.item != cursor) {
-                base[lobby + 0x693E] = static_cast<uint8_t>(h.item);
+                base[lobby + Lobby(0x693E)] = static_cast<uint8_t>(h.item);
                 cursor_sound(ctx, base);
             }
             if (h.click) menu_confirm();
         } else if (state == 1 || state == 2) {
-            const int cols = static_cast<int16_t>(ppc::ld16(base, lobby + 0x6974));
-            const int rows = static_cast<int16_t>(ppc::ld16(base, lobby + 0x6976));
+            const int cols = static_cast<int16_t>(ppc::ld16(base, lobby + Lobby(0x6974)));
+            const int rows = static_cast<int16_t>(ppc::ld16(base, lobby + Lobby(0x6976)));
             if (cols > 0 && rows > 0) {
-                const int col = ppc::ld8(base, lobby + 0x693D), row = static_cast<int16_t>(ppc::ld16(base, lobby + 0x694E));
+                const int col = ppc::ld8(base, lobby + Lobby(0x693D)), row = static_cast<int16_t>(ppc::ld16(base, lobby + Lobby(0x694E)));
                 const Hover h = hover_cells({1236, 222, 52.2f, 52, 25, 25, cols, rows}, cols * rows, g_crop_x, g_crop_y);
                 if (h.item >= 0 && (h.moved || h.click) && h.item != row * cols + col) {
-                    base[lobby + 0x693D] = static_cast<uint8_t>(h.item % cols);
-                    ppc::st16(base, lobby + 0x694E, static_cast<uint16_t>(h.item / cols));
-                    ppc::st16(base, lobby + 0x694C, static_cast<uint16_t>(h.item));
+                    base[lobby + Lobby(0x693D)] = static_cast<uint8_t>(h.item % cols);
+                    ppc::st16(base, lobby + Lobby(0x694E), static_cast<uint16_t>(h.item / cols));
+                    ppc::st16(base, lobby + Lobby(0x694C), static_cast<uint16_t>(h.item));
                     cursor_sound(ctx, base);
                 }
                 if (h.click) menu_confirm();
@@ -1416,7 +1420,7 @@ PPC_FUNC(ferry_list) {
 // the hover. The spots are markers standing in the room, drawn from fixed camera angles, so each spot shows at one
 // place on screen: kPickerSpots, measured with MH3U_MENU_PICKER_CAL=1 (the picker steps through its free spots by
 // itself, a screenshot of each). The pointer within reach of a listed spot selects it; a click decides.
-constexpr uint32_t kSLobbyTarget = 0x103A02D0;
+constexpr uint32_t kSLobbyTarget = G(0x103A02D0);
 struct PickerSpot {
     uint8_t area, room, spot;
     float x, y;
@@ -1450,7 +1454,7 @@ void picker_hover(ppc::Context& ctx, uint8_t* base) {
     if (lobby && pick && ppc::ld8(base, pick + 2) == 1) {
         const int count = static_cast<int16_t>(ppc::ld16(base, pick + 0xC4));
         const int cursor = static_cast<int16_t>(ppc::ld16(base, pick + 0xCA));
-        const uint8_t area = ppc::ld8(base, lobby + 0x5451), room = ppc::ld8(base, lobby + 0x5452);
+        const uint8_t area = ppc::ld8(base, lobby + Lobby(0x5451)), room = ppc::ld8(base, lobby + Lobby(0x5452));
         g_lobby_menu = true;
         if (g_picker_cal) {  // one spot every 60 frames, the screenshot 45 frames in (the camera settled)
             static uint32_t start = 0, last_pick = 0;
@@ -2021,43 +2025,43 @@ void register_menu_mouse(Pointer pointer) {
         if (fopen_s(&g_snap, v, "wb") != 0) g_snap = nullptr;
         std::free(v);
     }
-    ppc::set_override(0x020E0CFC, &pad_update);
-    ppc::set_override(0x0221A430, &menu_directions);
-    ppc::set_override(0x0275BD84, &option_page);
-    ppc::set_override(0x020435B4, &two_choice);
-    ppc::set_override(0x0261C0FC, &message_choice);
-    ppc::set_override(0x0275412C, &make_character_step);
-    ppc::set_override(0x0268E7DC, &card_list_step);
-    ppc::set_override(0x0221C614, &lobby_options);
-    ppc::set_override(0x02217F10, &shop_list);
-    ppc::set_override(0x021F1140, &box_grid);
-    ppc::set_override(0x021E3978, &quest_list);
-    ppc::set_override(0x021F1B00, &store_list);
-    ppc::set_override(0x021CE834, &smithy_list);
-    ppc::set_override(0x021E55A8, &quest_plaques);
-    ppc::set_override(0x021EF1A8, &furnishing_list);
-    ppc::set_override(0x021D8C8C, &canteen_list);
-    ppc::set_override(0x02863258, &supply_box);
-    ppc::set_override(0x026ACF64, &online_choice);
-    ppc::set_override(0x022101F4, &farm_names);
-    ppc::set_override(0x021D431C, &farm_stats);
-    ppc::set_override(0x02043308, &stacked_yes_no);
-    ppc::set_override(0x021D4420, &farm_cultivate);
-    ppc::set_override(0x021D2724, &stock_forecast);
-    ppc::set_override(0x021D24BC, &stock_resources);
-    ppc::set_override(0x021EFA70, &crop_box);
-    ppc::set_override(0x022273B8, &argosy_trade);
-    ppc::set_override(0x02228210, &argosy_destinations);
-    ppc::set_override(0x021EC78C, &fishery_fleet);
-    ppc::set_override(0x026AD984, &ferry_list);
-    ppc::set_override(0x021C3DCC, &furnishing_picker);
-    ppc::set_override(0x021C4304, &furnishing_remove);
-    ppc::set_override(0x020E8DD4, &quest_results);
-    ppc::set_override(0x02180870, &result_rewards);
+    ppc::set_override(G(0x020E0CFC), &pad_update);
+    ppc::set_override(G(0x0221A430), &menu_directions);
+    ppc::set_override(G(0x0275BD84), &option_page);
+    ppc::set_override(G(0x020435B4), &two_choice);
+    ppc::set_override(G(0x0261C0FC), &message_choice);
+    ppc::set_override(G(0x0275412C), &make_character_step);
+    ppc::set_override(G(0x0268E7DC), &card_list_step);
+    ppc::set_override(G(0x0221C614), &lobby_options);
+    ppc::set_override(G(0x02217F10), &shop_list);
+    ppc::set_override(G(0x021F1140), &box_grid);
+    ppc::set_override(G(0x021E3978), &quest_list);
+    ppc::set_override(G(0x021F1B00), &store_list);
+    ppc::set_override(G(0x021CE834), &smithy_list);
+    ppc::set_override(G(0x021E55A8), &quest_plaques);
+    ppc::set_override(G(0x021EF1A8), &furnishing_list);
+    ppc::set_override(G(0x021D8C8C), &canteen_list);
+    ppc::set_override(G(0x02863258), &supply_box);
+    ppc::set_override(G(0x026ACF64), &online_choice);
+    ppc::set_override(G(0x022101F4), &farm_names);
+    ppc::set_override(G(0x021D431C), &farm_stats);
+    ppc::set_override(G(0x02043308), &stacked_yes_no);
+    ppc::set_override(G(0x021D4420), &farm_cultivate);
+    ppc::set_override(G(0x021D2724), &stock_forecast);
+    ppc::set_override(G(0x021D24BC), &stock_resources);
+    ppc::set_override(G(0x021EFA70), &crop_box);
+    ppc::set_override(G(0x022273B8), &argosy_trade);
+    ppc::set_override(G(0x02228210), &argosy_destinations);
+    ppc::set_override(G(0x021EC78C), &fishery_fleet);
+    ppc::set_override(G(0x026AD984), &ferry_list);
+    ppc::set_override(G(0x021C3DCC), &furnishing_picker);
+    ppc::set_override(G(0x021C4304), &furnishing_remove);
+    ppc::set_override(G(0x020E8DD4), &quest_results);
+    ppc::set_override(G(0x02180870), &result_rewards);
     if (g_learn) {
-        ppc::set_override(0x020431F8, &learn_cursor_a);
-        ppc::set_override(0x020432BC, &learn_cursor_b);
-        ppc::set_override(0x020432C8, &learn_cursor_c);
+        ppc::set_override(G(0x020431F8), &learn_cursor_a);
+        ppc::set_override(G(0x020432BC), &learn_cursor_b);
+        ppc::set_override(G(0x020432C8), &learn_cursor_c);
     }
 }
 
