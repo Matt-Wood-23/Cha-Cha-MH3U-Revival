@@ -138,6 +138,9 @@ void set_soft_keyboard(bool on);
 void pass_read(PadState& state);
 uint32_t last_buttons();
 void set_text(const std::u16string& text);
+// Where the on-screen keyboard shows the text (TV pixels, 1920 x 1080: the field, and the caret's x in it): a PC IME
+// (Japanese, ...) opens its composition and candidate windows there.
+void set_text_area(float x, float y, float w, float h, float caret);
 void finish_text(bool confirm);
 size_t text_max();  // the game's length limit (0 = none)
 

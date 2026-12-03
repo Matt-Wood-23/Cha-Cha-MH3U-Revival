@@ -652,7 +652,8 @@ int main(int argc, char** argv) {
                                       max = input::text_max();
                                       return true;
                                   },
-                                  &input::set_text, &input::finish_text, &input::set_soft_keyboard, &input::last_buttons});
+                                  &input::set_text, &input::finish_text, &input::set_soft_keyboard, &input::last_buttons,
+                                  &input::set_text_area});
     game::register_menu_mouse({&input::set_menu_open, &input::pointer_position, &input::take_clicks, &input::tap});  // menus: mouse = pointer
     game::set_frame_capture(&gfx::dump_next_frame);
     os::set_test_shot_hook(&gfx::dump_next_frame);  // MH3U_CONTROL "shot"

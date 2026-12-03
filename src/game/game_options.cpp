@@ -264,7 +264,7 @@ bool draw_list(ppc::Context& ctx, uint8_t* base, uint32_t inst) {
     if (k != 0) return true;  // drawn with plate 0's call
     if (opt != g_clone_owner) {  // a new layout: its labels are copied again
         g_clone_owner = opt;
-        for (uint32_t& c : g_clones) c = 0;
+        for (uint32_t& c : g_clones) gui::drop_message(c), c = 0;  // their texts back to the GUI's pool
     }
     const int h = static_cast<int>(ppc::ld32(base, start_menu_widget() + kCursor));  // the highlighted plate
     const bool right = g_col == 1;

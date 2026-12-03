@@ -14,6 +14,7 @@
 #include "gui_util.h"
 #include "lang.h"
 #include "game_addr.h"
+#include "menu_mouse.h"
 
 #include <bit>
 #include <cstdio>
@@ -30,7 +31,39 @@ namespace {
 constexpr uint32_t kMessageSize = 0x130;
 std::vector<DrawHook> g_draw_hooks;
 
+// copies given up (drop_message), and copies whose text is back in the pool, ready for clone_message
+struct Dropped {
+    uint32_t obj, frame;
+};
+std::mutex g_drop_m;
+std::vector<Dropped> g_dropped;
+std::vector<uint32_t> g_spare;
+
+void release_dropped(ppc::Context& ctx, uint8_t* base) {
+    std::vector<uint32_t> ready;
+    {
+        std::lock_guard g(g_drop_m);
+        if (g_dropped.empty()) return;
+        const uint32_t now = menu_frame();
+        std::erase_if(g_dropped, [&](const Dropped& d) {
+            if (now - d.frame < 2) return false;
+            ready.push_back(d.obj);
+            return true;
+        });
+    }
+    for (uint32_t m : ready) {
+        if (ppc::ld32(base, m) != kMessageVtable) continue;
+        const ppc::Context saved = ctx;
+        ctx.r[3] = m;
+        ppc::call_indirect(ctx, base, ppc::ld32(base, ppc::ld32(base, m) + 0xCC));  // vf24: the text to the pool
+        ctx = saved;
+    }
+    std::lock_guard g(g_drop_m);
+    g_spare.insert(g_spare.end(), ready.begin(), ready.end());
+}
+
 PPC_FUNC(draw_instance) {
+    release_dropped(ctx, base);
     const uint32_t inst = ctx.r[3];
     for (const DrawHook& h : g_draw_hooks)
         if (h(ctx, base, inst)) return;
@@ -112,7 +145,12 @@ void each_object(uint8_t* base, uint32_t obj, const std::function<void(uint32_t)
 uint32_t clone_message(ppc::Context& ctx, uint8_t* base, uint32_t src, uint32_t text) {
     core::GuestMemory* gm = core::GuestMemory::current();
     if (!gm || !src || !text || ppc::ld32(base, src) != kMessageVtable) return 0;
-    const uint32_t c = gm->alloc_hle(kMessageSize, 16);
+    uint32_t c = 0;
+    {
+        std::lock_guard g(g_drop_m);
+        if (!g_spare.empty()) c = g_spare.back(), g_spare.pop_back();
+    }
+    if (!c) c = gm->alloc_hle(kMessageSize, 16);
     std::memcpy(base + c, base + src, kMessageSize);
     for (uint32_t off : {0x68u, 0x6Cu, 0x70u, 0xB0u, 0xB4u, 0xD8u, 0xDCu}) ppc::st32(base, c + off, 0);
     for (uint32_t off = 0x100; off < 0x128; off += 4) ppc::st32(base, c + off, 0);
@@ -121,6 +159,12 @@ uint32_t clone_message(ppc::Context& ctx, uint8_t* base, uint32_t src, uint32_t 
     ppc::st32(base, c + 0xBC, empty);
     set_clone_text(ctx, base, c, text);
     return c;
+}
+
+void drop_message(uint32_t clone) {
+    if (!clone) return;
+    std::lock_guard g(g_drop_m);
+    g_dropped.push_back({clone, menu_frame()});
 }
 
 void set_clone_text(ppc::Context& ctx, uint8_t* base, uint32_t clone, uint32_t text) {

@@ -38,6 +38,12 @@ void each_object(uint8_t* base, uint32_t obj, const std::function<void(uint32_t)
 uint32_t clone_message(ppc::Context& ctx, uint8_t* base, uint32_t src, uint32_t text);
 // A new text for such a copy (set and laid out again). Call outside a draw: draws of a frame are deferred.
 void set_clone_text(ppc::Context& ctx, uint8_t* base, uint32_t clone, uint32_t text);
+// Gives up a copy (any thread, any time): two frames later, its last deferred draw done, its text goes back to the
+// GUI's block pool (cGUIObjMessage::vf24, the clear its destructor runs) and clone_message reuses the copy. A copy
+// dropped without this keeps its share of the pool for good. That pool (6144 blocks, 5120 in the JP game) holds the
+// text of every message the game shows, so menus opened again and again emptied it and the game's texts stopped
+// drawing.
+void drop_message(uint32_t clone);
 
 struct Swap {
     uint32_t from = 0, to = 0;  // a message object of the instance's tree, and the copy drawn in its place

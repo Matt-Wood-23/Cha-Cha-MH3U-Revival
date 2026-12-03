@@ -132,6 +132,11 @@ bool g_rumble_pending = false;
 TextEntry g_text;
 size_t g_text_max = 0;
 bool g_text_start = false, g_text_stop = false, g_title_dirty = false;
+struct TextArea {
+    float x = 0, y = 0, w = 0, h = 0, caret = 0;  // TV pixels (set_text_area)
+};
+TextArea g_text_area;
+bool g_text_area_dirty = false;
 std::string g_base_title, g_title_status;  // window title at set_window, and set_title_status's text
 // set_suspended: the launcher overlay owns input. Buttons still held when it ends stay masked until released.
 bool g_suspended = false;
@@ -681,6 +686,17 @@ void update() {
             SDL_StopTextInput(g_window);
             g_title_dirty = true;
         }
+        // the IME's composition and candidate windows go to the on-screen keyboard's text field (window units, the TV
+        // image placed as in pointer_position)
+        if (g_text_area_dirty && g_text.active && g_win_w > 0 && g_win_h > 0) {
+            g_text_area_dirty = false;
+            const float scale = std::min(g_win_w / 16.0f, g_win_h / 9.0f), k = 16.0f * scale / 1920.0f;
+            const float ox = (g_win_w - 16.0f * scale) * 0.5f, oy = (g_win_h - 9.0f * scale) * 0.5f;
+            const TextArea& a = g_text_area;
+            const SDL_Rect r{static_cast<int>(ox + a.x * k), static_cast<int>(oy + a.y * k), static_cast<int>(a.w * k),
+                             static_cast<int>(a.h * k)};
+            SDL_SetTextInputArea(g_window, &r, static_cast<int>(a.caret * k));
+        }
         if (g_title_dirty) {
             g_title_dirty = false;
             std::string title;
@@ -916,6 +932,12 @@ void set_text(const std::u16string& text) {
     if (!g_text.active || g_text.done || g_text.cancelled) return;
     g_text.text = g_text_max && text.size() > g_text_max ? text.substr(0, g_text_max) : text;
     text_changed();
+}
+
+void set_text_area(float x, float y, float w, float h, float caret) {
+    std::lock_guard g(g_m);
+    g_text_area = {x, y, w, h, caret};
+    g_text_area_dirty = true;
 }
 
 void finish_text(bool confirm) {

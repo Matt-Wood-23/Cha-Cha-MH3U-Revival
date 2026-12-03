@@ -1,7 +1,7 @@
 // Cha-Cha's on-screen keyboard (soft_keyboard.cpp): when the game asks for text (the Wii U software keyboard, swkbd:
 // a hunter's name, ...) a keyboard drawn with the game's own GUI pieces comes up over the screen. The d-pad / stick
-// moves over the keys, A types, B deletes, X shifts, Y is a space, + is OK; the menu pointer hovers and clicks the
-// keys; the PC keyboard keeps typing into the same text.
+// moves over the keys, A types, B deletes, X shifts (JP build: hiragana / katakana / abc / ABC), Y is a space, + is
+// OK; the menu pointer hovers and clicks the keys; the PC keyboard (and its IME) keeps typing into the same text.
 #pragma once
 
 #include <cstddef>
@@ -18,6 +18,8 @@ struct TextIo {
     std::function<void(bool confirm)> finish;                        // OK / cancel
     std::function<void(bool on)> own_controller;  // the controller types (the game reads an idle pad meanwhile)
     std::function<uint32_t()> buttons;            // the buttons held at the last pad read (VPAD bits)
+    // where the text shows (TV pixels: the field, the caret's x in it), for a PC IME's composition / candidate windows
+    std::function<void(float x, float y, float w, float h, float caret)> text_area;
 };
 void register_soft_keyboard(TextIo io);
 

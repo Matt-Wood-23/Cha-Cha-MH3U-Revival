@@ -180,6 +180,8 @@ void set_var(ppc::Context& ctx, uint8_t* base, uint32_t var, uint32_t value) {
 void update_copies(ppc::Context& ctx, uint8_t* base, uint32_t opt) {
     if (opt != g_owner || g_label_copies.size() != g_rows.size()) {
         g_owner = opt;
+        for (uint32_t c : g_label_copies) gui::drop_message(c);  // their texts back to the GUI's pool
+        for (uint32_t c : g_value_copies) gui::drop_message(c);
         g_label_copies.assign(g_rows.size(), 0);
         g_value_copies.assign(g_rows.size(), 0);
     }
@@ -327,6 +329,9 @@ void forget_layouts() {
     const uint32_t gen = start_menu_generation();
     if (gen == g_generation) return;
     g_generation = gen;
+    for (uint32_t c : g_label_copies) gui::drop_message(c);  // their texts back to the GUI's pool
+    for (uint32_t c : g_value_copies) gui::drop_message(c);
+    gui::drop_message(g_header);
     g_owner = 0, g_label_copies.clear(), g_value_copies.clear();
     g_frame_owner = g_help_inst = g_set_src = 0, g_edge_src[0] = g_edge_src[1] = 0;
     g_box = 0;
@@ -399,7 +404,7 @@ bool draw(ppc::Context& ctx, uint8_t* base, uint32_t inst) {
     if (paged) {  // on the plaque: the back arrow, the page's name, the on arrow
         gui::draw_moved(ctx, base, ab[0], kPageArrowL - kArrowX[0], kHeaderY - kRowBy - kArrowDrop - 3);  // -3: centred on the face (measured)
         gui::draw_moved(ctx, base, ab[1], kPageArrowR - kArrowX[1], kHeaderY - kRowBy - kArrowDrop - 3);  // -3: centred on the face (measured)
-        if (opt != g_header_owner) g_header_owner = opt, g_header = 0;
+        if (opt != g_header_owner) g_header_owner = opt, gui::drop_message(g_header), g_header = 0;
         const std::string name = header_name(page_of(g_cursor));
         if (!g_header) g_header = gui::clone_message(ctx, base, label_b, str(name)), g_header_text = name;
         const float ly = ppc::ldf32(base, label_b + 0x44) - kRowBy + kHeaderY - 34;  // the capitals centred on the face (measured)

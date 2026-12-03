@@ -1,8 +1,8 @@
 // The on-screen keyboard (soft_keyboard.h). Built like the settings pages (settings_page.cpp): cGUIObjPolygon copies
-// for the panel and the keys (vertex colours AABBGGRR), cGUIObjMessage copies for the texts, drawn through the last
-// GUI instance the game draws in a frame (so the keyboard is over everything), each with its own copy (draws are
-// deferred). The copies' templates come from the screen under it: a polygon, and the message lowest on the screen
-// (the help line, plain white text). Input: the pad words of sAppPad right after the pad update (then cleared, so the
+// for the panel and the keys (vertex colours AABBGGRR), cGUIObjMessage copies for the texts, drawn through the
+// template message's instance with a draw priority above the whole GUI's (so the keyboard is over everything, see
+// draw_hook), each with its own copy (draws are deferred). The copies' templates come from the screen under it: a
+// polygon, and the message lowest on the screen (the help line, plain white text). Input: the pad words of sAppPad right after the pad update (then cleared, so the
 // screen under the keyboard sees no presses) and the menu pointer (menu_mouse.h, set_overlay_hook).
 #include "soft_keyboard.h"
 #include "game_addr.h"
@@ -19,6 +19,7 @@
 #include <cstdlib>
 #include <map>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace mh3u::game {
@@ -33,20 +34,63 @@ constexpr uint32_t kBtnUp = 0x200 | 0x10000000, kBtnDown = 0x100 | 0x08000000, k
                    kBtnLeft = 0x800 | 0x40000000;
 constexpr int kRepeatDelay = 18, kRepeatEvery = 5;  // frames
 
-// layout, TV pixels (1920 x 1080): the lower third, ten keys a row. The game's notice over the text entry (drawn after
-// every GUI instance, so over anything of ours) ends at y 714 on the name entry: the keyboard stays under it.
+// layout, TV pixels (1920 x 1080): the lower third, a grid of kCols keys a row and a bottom row (Shift / mode, Space,
+// Delete, OK; widths in key units). The game's notice over the text entry (dimmed with the rest of the screen) ends
+// at y 714 on the US name entry, y ~690 on the JP one: the keyboard stays under it.
+#if MH3U_JP
+// JP: twelve keys a row, five rows. Kana: the gojuon columns (vowels down), ゛ ゜ 小 change the last character typed
+// (か -> が, は -> ぱ, つ -> っ, and back); X goes hiragana -> katakana -> abc -> ABC.
+constexpr int kCols = 12, kGridRows = 5;
+constexpr float kBottomUnits[4] = {3, 3, 3, 3};
+constexpr float kPanelX0 = 300, kPanelX1 = 1620, kPanelY0 = 704, kPad = 12, kGap = 6;
+constexpr float kFieldH = 44, kKeyH = 42;
+constexpr std::u16string_view kKana = u"あかさたなはまやらわ゛、"
+                                      u"いきしちにひみ「り・゜。"
+                                      u"うくすつぬふむゆるを小！"
+                                      u"えけせてねへめ」れ～ー？"
+                                      u"おこそとのほもよろん☆♪";
+constexpr std::u16string_view kLatin = u"1234567890-="
+                                       u"qwertyuiop!?"
+                                       u"asdfghjkl'\":"
+                                       u"zxcvbnm,./()"
+                                       u"&@#%+*_;~[]$";  // no < >: the game's text markup starts with <
+static_assert(kKana.size() == kCols * kGridRows);
+constexpr char16_t kDakuten = u'゛', kHandakuten = u'゜', kSmall = u'小';
+// a character and its other form, in hiragana (katakana: +0x60); the first pair a character is in decides, so ぱ + ゛
+// is ば and ば + ゜ is ぱ
+constexpr std::u16string_view kDakutenPairs =
+    u"かがきぎくぐけげこごさざしじすずせぜそぞただちぢつづてでとどはばひびふぶへべほぼうゔぱばぴびぷぶぺべぽぼ";
+constexpr std::u16string_view kHandakutenPairs = u"はぱひぴふぷへぺほぽばぱびぴぶぷべぺぼぽ";
+constexpr std::u16string_view kSmallPairs = u"あぁいぃうぅえぇおぉつっやゃゆゅよょわゎかゕけゖ";
+#else
+constexpr int kCols = 10, kGridRows = 4;
+constexpr float kBottomUnits[4] = {2, 4, 2, 2};
 constexpr float kPanelX0 = 300, kPanelX1 = 1620, kPanelY0 = 726, kPad = 14, kGap = 7;
 constexpr float kFieldH = 48, kKeyH = 46;
-constexpr float kKeyW = (kPanelX1 - kPanelX0 - 2 * kPad - 9 * kGap) / 10;
+constexpr std::u16string_view kLatin = u"1234567890"
+                                       u"qwertyuiop"
+                                       u"asdfghjkl'"
+                                       u"zxcvbnm,.?";
+#endif
+constexpr int kGrid = kCols * kGridRows;
+static_assert(kLatin.size() == kGrid);
+static_assert(kBottomUnits[0] + kBottomUnits[1] + kBottomUnits[2] + kBottomUnits[3] == kCols);
+constexpr float kKeyW = (kPanelX1 - kPanelX0 - 2 * kPad - (kCols - 1) * kGap) / kCols;
 constexpr float kFieldY0 = kPanelY0 + kPad, kKeysY0 = kFieldY0 + kFieldH + 2 * kGap;
-constexpr float kPanelY1 = kKeysY0 + 5 * kKeyH + 4 * kGap + kPad;
-// the template text: the width of one character and where its top sits against the object's y (measured)
-float g_char_w = 15.0f, g_text_dy = -4.0f;
+constexpr float kPanelY1 = kKeysY0 + (kGridRows + 1) * kKeyH + kGridRows * kGap + kPad;
+// the template text: the width of one character (half-width, and full-width: kana, CJK) and where its top sits against
+// the object's y (measured)
+float g_char_w = 15.0f, g_wide_w = 23.0f, g_text_dy = -4.0f;
 
-constexpr const char* kRows[4] = {"1234567890", "qwertyuiop", "asdfghjkl'", "zxcvbnm,.?"};
-enum Special { kShift = 40, kSpace, kDelete, kOk, kKeys };
-// the bottom row in key units: Shift 2, Space 4, Delete 2, OK 2
-constexpr float kBottomUnits[4] = {2, 4, 2, 2};
+enum Special { kShift = kGrid, kSpace, kDelete, kOk, kKeys };
+// what the grid types: kana (JP build) or latin, small or capital
+enum Mode { kHiragana, kKatakana, kLower, kUpper };
+constexpr Mode kFirstMode = kJpGame ? kHiragana : kLower;
+Mode next_mode(Mode m) {
+    if (!kJpGame) return m == kLower ? kUpper : kLower;
+    return static_cast<Mode>((m + 1) % 4);
+}
+bool kana_mode(Mode m) { return m == kHiragana || m == kKatakana; }
 
 // AABBGGRR
 constexpr uint32_t kDim = 0x70000000, kShadow = 0x40000000, kOutline = 0xFF000000, kRim = 0xFF26374B;
@@ -55,10 +99,12 @@ constexpr uint32_t kKeyTop = 0xFF2C3A48, kKeyBottom = 0xFF1C2630, kKeySelTop = 0
 constexpr uint32_t kCaret = 0xFFE0E0E0;
 
 TextIo g_io;
-bool g_open = false, g_shift = false;
+bool g_open = false;
+Mode g_mode = kFirstMode;
 std::u16string g_text;
 size_t g_max = 0;
-int g_cursor = 11;  // 'q'
+constexpr int kFirstKey = kJpGame ? 0 : kCols;  // あ, or q
+int g_cursor = kFirstKey;
 HoverWalk g_walk;
 bool g_probe = false;
 
@@ -76,7 +122,8 @@ std::vector<uint32_t> g_rects;           // polygon copies, by slot
 std::array<uint32_t, kKeys> g_labels{};  // key label copies
 uint32_t g_field = 0, g_count = 0;
 std::string g_field_shown, g_count_shown;
-bool g_labels_shift = false;
+Mode g_labels_mode = kFirstMode;
+float g_area_caret = -1;  // the caret last given to text_area
 std::map<std::string, uint32_t> g_strings;
 
 uint32_t str(const std::string& s) {
@@ -96,14 +143,39 @@ std::string utf8(const std::u16string& t) {
     return s;
 }
 
-std::string key_label(int k, bool shift) {
-    if (k < 40) {
-        char c = kRows[k / 10][k % 10];
-        if (shift && c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
-        return std::string(1, c);
+// a text's width (UTF-8): ASCII half-width, anything else (kana, CJK, full-width forms) full-width
+float text_w(const std::string& s, float scale = 1) {
+    float w = 0;
+    for (unsigned char c : s)
+        if (c < 0x80) w += g_char_w;
+        else if ((c & 0xC0) != 0x80) w += g_wide_w;  // a character's first byte
+    return w * scale;
+}
+constexpr float kKeyScale = 1.2f, kFieldScale = 1.35f;
+
+// the character a grid key types in mode m (JP: ゛ ゜ 小 are the keys that change the last one)
+char16_t key_char(int k, Mode m) {
+#if MH3U_JP
+    if (kana_mode(m)) {
+        const char16_t c = kKana[static_cast<size_t>(k)];
+        return m == kKatakana && c >= 0x3041 && c <= 0x3096 ? static_cast<char16_t>(c + 0x60) : c;
     }
+#endif
+    char16_t c = kLatin[static_cast<size_t>(k)];
+    if (m == kUpper && c >= u'a' && c <= u'z') c = static_cast<char16_t>(c - u'a' + u'A');
+    return c;
+}
+
+std::string key_label(int k, Mode m) {
+    if (k < kGrid) return utf8(std::u16string(1, key_char(k, m)));
     switch (k) {
-        case kShift: return shift ? "X  abc" : "X  ABC";  // with the button that does it
+        case kShift:  // with the button that does it, and the mode it goes to
+            switch (next_mode(m)) {
+                case kHiragana: return "X かな";
+                case kKatakana: return "X カナ";
+                case kLower: return "X  abc";
+                default: return "X  ABC";
+            }
         case kSpace: return "Y  Space";
         case kDelete: return "B  Delete";
         default: return "+  OK";
@@ -115,13 +187,15 @@ struct Box {
     bool has(float x, float y) const { return x >= x0 && x < x1 && y >= y0 && y < y1; }
 };
 Box key_box(int k) {
-    if (k < 40) {
-        const float x = kPanelX0 + kPad + static_cast<float>(k % 10) * (kKeyW + kGap), y = kKeysY0 + static_cast<float>(k / 10) * (kKeyH + kGap);
+    if (k < kGrid) {
+        const float x = kPanelX0 + kPad + static_cast<float>(k % kCols) * (kKeyW + kGap),
+                    y = kKeysY0 + static_cast<float>(k / kCols) * (kKeyH + kGap);
         return {x, y, x + kKeyW, y + kKeyH};
     }
     float x = kPanelX0 + kPad;
-    for (int i = 0; i < k - 40; ++i) x += kBottomUnits[i] * kKeyW + kBottomUnits[i] * kGap;
-    const float w = kBottomUnits[k - 40] * kKeyW + (kBottomUnits[k - 40] - 1) * kGap, y = kKeysY0 + 4 * (kKeyH + kGap);
+    for (int i = 0; i < k - kGrid; ++i) x += kBottomUnits[i] * kKeyW + kBottomUnits[i] * kGap;
+    const float units = kBottomUnits[k - kGrid];
+    const float w = units * kKeyW + (units - 1) * kGap, y = kKeysY0 + kGridRows * (kKeyH + kGap);
     return {x, y, x + w, y + kKeyH};
 }
 int key_at(float x, float y) {
@@ -130,38 +204,67 @@ int key_at(float x, float y) {
     return -1;
 }
 
-// the d-pad over the keys: rows of 10, the bottom row's 4 keys under their columns
+// the d-pad over the keys: rows of kCols, the bottom row's 4 keys under their columns
 int step_cursor(int k, uint32_t dirs) {
+    constexpr int kLastRow = kGrid - kCols;
     const auto col_of = [](int key) {  // the column a key covers (its left one)
-        if (key < 40) return key % 10;
+        if (key < kGrid) return key % kCols;
         int c = 0;
-        for (int i = 0; i < key - 40; ++i) c += static_cast<int>(kBottomUnits[i]);
+        for (int i = 0; i < key - kGrid; ++i) c += static_cast<int>(kBottomUnits[i]);
         return c;
     };
     const auto bottom_at = [](int col) {
         int c = 0;
         for (int i = 0; i < 4; ++i) {
             c += static_cast<int>(kBottomUnits[i]);
-            if (col < c) return 40 + i;
+            if (col < c) return kGrid + i;
         }
-        return 43;
+        return kGrid + 3;
     };
-    if (dirs & 4) k = k < 40 ? k / 10 * 10 + (k % 10 + 9) % 10 : 40 + (k - 40 + 3) % 4;
-    else if (dirs & 8) k = k < 40 ? k / 10 * 10 + (k % 10 + 1) % 10 : 40 + (k - 40 + 1) % 4;
-    else if (dirs & 1) k = k < 10 ? bottom_at(k) : k < 40 ? k - 10 : 30 + col_of(k);
-    else if (dirs & 2) k = k < 30 ? k + 10 : k < 40 ? bottom_at(k % 10) : col_of(k);
+    if (dirs & 4) k = k < kGrid ? k / kCols * kCols + (k % kCols + kCols - 1) % kCols : kGrid + (k - kGrid + 3) % 4;
+    else if (dirs & 8) k = k < kGrid ? k / kCols * kCols + (k % kCols + 1) % kCols : kGrid + (k - kGrid + 1) % 4;
+    else if (dirs & 1) k = k < kCols ? bottom_at(k) : k < kGrid ? k - kCols : kLastRow + col_of(k);
+    else if (dirs & 2) k = k < kLastRow ? k + kCols : k < kGrid ? bottom_at(k % kCols) : col_of(k);
     return k;
 }
 
+void type(char16_t c) {
+    if (!g_max || g_text.size() < g_max) g_text += c;
+    if (g_io.set) g_io.set(g_text);
+}
+
+#if MH3U_JP
+// c's other form from pairs (hiragana pairs, used for katakana too); c itself if it has none. Hiragana ゔ ゕ ゖ are left
+// out (the game's font may not have them): katakana only.
+char16_t other_form(std::u16string_view pairs, char16_t c) {
+    const bool kata = c >= 0x30A1 && c <= 0x30F6;
+    const char16_t h = kata ? static_cast<char16_t>(c - 0x60) : c;
+    const size_t i = pairs.find(h);
+    if (i == std::u16string_view::npos) return c;
+    const char16_t o = pairs[i ^ 1];
+    if (!kata && (o == u'ゔ' || o == u'ゕ' || o == u'ゖ')) return c;
+    return kata ? static_cast<char16_t>(o + 0x60) : o;
+}
+#endif
+
 void press(int k) {
-    if (k < 40) {
-        if (!g_max || g_text.size() < g_max) g_text += static_cast<char16_t>(key_label(k, g_shift)[0]);
-        if (g_io.set) g_io.set(g_text);
+    if (k < kGrid) {
+        const char16_t c = key_char(k, g_mode);
+#if MH3U_JP
+        if (c == kDakuten || c == kHandakuten || c == kSmall) {  // the last character typed changes
+            if (!g_text.empty()) {
+                g_text.back() = other_form(c == kDakuten ? kDakutenPairs : c == kHandakuten ? kHandakutenPairs : kSmallPairs,
+                                           g_text.back());
+                if (g_io.set) g_io.set(g_text);
+            }
+            return;
+        }
+#endif
+        type(c);
     } else if (k == kShift) {
-        g_shift = !g_shift;
+        g_mode = next_mode(g_mode);
     } else if (k == kSpace) {
-        if (!g_max || g_text.size() < g_max) g_text += u' ';
-        if (g_io.set) g_io.set(g_text);
+        type(kana_mode(g_mode) ? u'　' : u' ');  // kana: a full-width space
     } else if (k == kDelete) {
         if (!g_text.empty()) g_text.pop_back();
         if (g_io.set) g_io.set(g_text);
@@ -176,7 +279,9 @@ bool active() {
     const bool waiting = g_io.waiting && g_io.waiting(text, max);
     if (waiting != g_open) {
         g_open = waiting;
-        // copies of the last entry's screen are not used again (leaked: a few KB per entry)
+        // copies of the last entry's screen are not used again: their texts go back to the GUI's pool
+        for (uint32_t c : g_labels) gui::drop_message(c);
+        gui::drop_message(g_field), gui::drop_message(g_count);
         g_msg_src = g_msg_best = g_msg_inst = g_msg_best_inst = 0;
         g_prev_buttons = g_io.buttons ? g_io.buttons() : 0;  // the press that opened it is not a key press
         g_msg_best_y = -1;
@@ -184,9 +289,9 @@ bool active() {
         g_labels.fill(0);
         g_field = g_count = 0;
         g_field_shown.clear(), g_count_shown.clear();
-        g_labels_shift = false;
-        g_shift = false;
-        g_cursor = 11;
+        g_labels_mode = g_mode = kFirstMode;
+        g_cursor = kFirstKey;
+        g_area_caret = -1;
         g_walk.reset();
         if (g_io.own_controller) g_io.own_controller(waiting);
         std::printf("soft keyboard: %s (frame %u)\n", waiting ? "up" : "down", menu_frame());
@@ -199,16 +304,22 @@ bool active() {
 void update_texts(ppc::Context& ctx, uint8_t* base) {
     if (!g_msg_src) return;
     for (int k = 0; k < kKeys; ++k)
-        if (!g_labels[static_cast<size_t>(k)]) g_labels[static_cast<size_t>(k)] = gui::clone_message(ctx, base, g_msg_src, str(key_label(k, g_shift)));
-    if (g_labels_shift != g_shift) {
-        g_labels_shift = g_shift;
-        for (int k = 0; k <= kShift; ++k) gui::set_clone_text(ctx, base, g_labels[static_cast<size_t>(k)], str(key_label(k, g_shift)));
+        if (!g_labels[static_cast<size_t>(k)]) g_labels[static_cast<size_t>(k)] = gui::clone_message(ctx, base, g_msg_src, str(key_label(k, g_mode)));
+    if (g_labels_mode != g_mode) {
+        g_labels_mode = g_mode;
+        for (int k = 0; k <= kShift; ++k) gui::set_clone_text(ctx, base, g_labels[static_cast<size_t>(k)], str(key_label(k, g_mode)));
     }
     const std::string field = utf8(g_text), count = g_max ? std::to_string(g_text.size()) + "/" + std::to_string(g_max) : "";
     if (!g_field) g_field = gui::clone_message(ctx, base, g_msg_src, str(field.empty() ? " " : field)), g_field_shown = field;
     else if (field != g_field_shown) gui::set_clone_text(ctx, base, g_field, str(field.empty() ? " " : field)), g_field_shown = field;
     if (!g_count) g_count = gui::clone_message(ctx, base, g_msg_src, str(count.empty() ? " " : count)), g_count_shown = count;
     else if (count != g_count_shown) gui::set_clone_text(ctx, base, g_count, str(count.empty() ? " " : count)), g_count_shown = count;
+    // a PC IME's windows at the field, by the caret
+    const float caret = 24 + text_w(g_field_shown, kFieldScale);
+    if (g_io.text_area && caret != g_area_caret) {
+        g_area_caret = caret;
+        g_io.text_area(kPanelX0 + kPad, kFieldY0, kPanelX1 - kPanelX0 - 2 * kPad, kFieldH, caret);
+    }
 }
 
 void step(ppc::Context& ctx, uint8_t* base) {
@@ -279,8 +390,6 @@ void text(ppc::Context& ctx, uint8_t* base, uint32_t carrier, uint32_t m, float 
     ppc::st32(base, m + 0x44, std::bit_cast<uint32_t>(y + g_text_dy * scale));
     gui::draw_object(ctx, base, carrier, m);
 }
-float text_w(const std::string& s, float scale = 1) { return static_cast<float>(s.size()) * g_char_w * scale; }
-constexpr float kKeyScale = 1.2f, kFieldScale = 1.35f;
 
 void draw_keyboard(ppc::Context& ctx, uint8_t* base, uint32_t carrier) {
     size_t n = 0;
@@ -310,10 +419,37 @@ void draw_keyboard(ppc::Context& ctx, uint8_t* base, uint32_t carrier) {
         const size_t face = n + (sel ? 1 : 0);
         n += 2;
         rect(ctx, base, carrier, face, b.x0 + 2, b.y0 + 2, b.x1 - 2, b.y1 - 2, sel ? kKeySelTop : kKeyTop, sel ? kKeySelBottom : kKeyBottom);
-        const std::string label = key_label(k, g_shift);
+        const std::string label = key_label(k, g_mode);
         text(ctx, base, carrier, g_labels[static_cast<size_t>(k)], (b.x0 + b.x1 - text_w(label, kKeyScale)) / 2,
              (b.y0 + b.y1 - kTextH * kKeyScale) / 2, kKeyScale);
     }
+}
+
+// The GUI's draws are sorted by a priority, not drawn in call order: each GUI unit puts its own (unit +0x14C) in the
+// low 27 bits of the render device's +0x1B8 before it draws its tree (e.g. 0x02A724DC; the device is the draw
+// context's +4, whose +0x1BC bits 26-30 say the screen: 0 the TV, 1 the GamePad). Drawn with its carrier's priority,
+// the keyboard was under every unit above the carrier's (the chat log, over the help line it takes its template
+// from); it is drawn with one more than the highest priority the TV's GUI used the frame before.
+constexpr uint32_t kPrioMask = 0x07FFFFFF;
+uint32_t g_prio_frame = 0;
+std::array<uint32_t, 32> g_prio_now{}, g_prio_top{};  // by screen: this frame's highest so far, the frame before's
+
+uint32_t device_of(uint8_t* base, uint32_t dc) { return dc ? ppc::ld32(base, dc + 4) : 0; }
+uint32_t screen_of(uint8_t* base, uint32_t dev) { return dev ? (ppc::ld32(base, dev + 0x1BC) >> 26) & 0x1F : 0; }
+
+// MH3U_KBD_PROBE=1: one frame's instance draws every 120 frames (draw context, screen, priority, the messages' box)
+void probe_order(ppc::Context& ctx, uint8_t* base, uint32_t inst) {
+    const uint32_t dc = ctx.r[4], dev = device_of(base, dc);
+    int n = 0;
+    float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
+    gui::each_object(base, ppc::ld32(base, inst + 0xFC), [&](uint32_t o) {
+        if (ppc::ld32(base, o) != gui::kMessageVtable) return;
+        const float x = std::bit_cast<float>(ppc::ld32(base, o + 0x40)), y = std::bit_cast<float>(ppc::ld32(base, o + 0x44));
+        ++n, x0 = std::min(x0, x), y0 = std::min(y0, y), x1 = std::max(x1, x), y1 = std::max(y1, y);
+    });
+    std::printf("soft keyboard: order f%u inst %08X dc %08X screen %u prio %07X msgs %d (%.0f,%.0f)-(%.0f,%.0f)%s\n",
+                menu_frame(), inst, dc, screen_of(base, dev), dev ? ppc::ld32(base, dev + 0x1B8) & kPrioMask : 0, n,
+                x0, y0, x1, y1, inst == g_msg_inst ? " CARRIER" : "");
 }
 
 bool draw_hook(ppc::Context& ctx, uint8_t* base, uint32_t inst) {
@@ -336,13 +472,20 @@ bool draw_hook(ppc::Context& ctx, uint8_t* base, uint32_t inst) {
             if (y > g_msg_best_y) g_msg_best_y = y, g_msg_best = o, g_msg_best_inst = inst;
         });
     }
+    const uint32_t dev = device_of(base, ctx.r[4]), screen = screen_of(base, dev);
+    if (frame != g_prio_frame) g_prio_top = g_prio_now, g_prio_now.fill(0), g_prio_frame = frame;
+    const uint32_t keep = dev ? ppc::ld32(base, dev + 0x1B8) : 0;
+    g_prio_now[screen] = std::max(g_prio_now[screen], keep & kPrioMask);
+    if (g_probe && frame % 120 == 0) probe_order(ctx, base, inst);
     // the keyboard goes with the template's instance (the game's last ones are the GamePad's, or hidden: drawn through
     // them, nothing shows on the TV)
     if (inst != g_msg_inst || !g_poly_src || !g_msg_src || !g_count) return false;
     g_base_sx = std::bit_cast<float>(ppc::ld32(base, g_msg_src + 0x10));
     g_base_sy = std::bit_cast<float>(ppc::ld32(base, g_msg_src + 0x24));
     gui::draw_original(ctx, base, inst);
+    if (dev) ppc::st32(base, dev + 0x1B8, (keep & ~kPrioMask) | std::min(g_prio_top[screen] + 1, kPrioMask));
     draw_keyboard(ctx, base, inst);
+    if (dev) ppc::st32(base, dev + 0x1B8, keep);
     return true;
 }
 
