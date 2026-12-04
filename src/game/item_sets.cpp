@@ -19,7 +19,8 @@
 // (24 slots), gunner pouch hunter+0x108 (32), FUN_02199E48(sUserData, hunter) != 0 when the gunner pouch is in use;
 // box sUserData+0x1C0, FUN_0219880C(sUserData, hunter) slots. Sets are kept per hunter name and pouch in
 // <data>/save/80000001/cha-cha-item-sets.ini, 5 sets each; choosing Register / Load lists them (with a preview of the
-// highlighted set's items in the help box).
+// highlighted set's items in the help box). Registering asks for the set's name on the on-screen keyboard (the old name
+// to start from; B keeps the set as it was); a set without one is listed by its first item.
 #include "item_sets.h"
 #include "lang.h"
 #include "game_addr.h"
@@ -41,6 +42,7 @@
 #include "functions.h"
 #include "guest_memory.h"
 #include "menu_mouse.h"
+#include "soft_keyboard.h"
 #include "text_trace.h"
 
 namespace mh3u::game {
@@ -91,6 +93,28 @@ std::string utf8_prefix(const std::string& s, size_t chars) {
     return s.substr(0, i);
 }
 size_t text_width(const std::string& s) { return kJpGame ? 2 * utf8_chars(s) : s.size(); }
+std::u16string utf16(const std::string& s) {  // (characters past U+FFFF are dropped: not in the game's font)
+    std::u16string out;
+    for (size_t i = 0; i < s.size();) {
+        const unsigned char c = static_cast<unsigned char>(s[i]);
+        const size_t n = c < 0x80 ? 1 : (c >> 5) == 6 ? 2 : (c >> 4) == 14 ? 3 : 4;
+        uint32_t u = n == 1 ? c : n == 2 ? c & 0x1F : n == 3 ? c & 0x0F : 0;
+        for (size_t k = 1; k < n && i + k < s.size(); ++k) u = (u << 6) | (static_cast<unsigned char>(s[i + k]) & 0x3F);
+        if (n < 4) out += static_cast<char16_t>(u);
+        i += n;
+    }
+    return out;
+}
+std::string utf8(const std::u16string& t) {
+    std::string s;
+    for (char16_t c : t) {
+        const uint32_t u = c;
+        if (u < 0x80) s += static_cast<char>(u);
+        else if (u < 0x800) s += {static_cast<char>(0xC0 | (u >> 6)), static_cast<char>(0x80 | (u & 0x3F))};
+        else s += {static_cast<char>(0xE0 | (u >> 12)), static_cast<char>(0x80 | ((u >> 6) & 0x3F)), static_cast<char>(0x80 | (u & 0x3F))};
+    }
+    return s;
+}
 
 void notify(const std::string& s) {
     std::printf("item sets: %s\n", s.c_str());
@@ -151,7 +175,7 @@ std::map<std::string, std::vector<Slot>> load_file() {
     for (std::string line; std::getline(f, line);) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
         const size_t eq = line.rfind('=');
-        if (line.empty() || line[0] == '#' || eq == std::string::npos) continue;
+        if (line.empty() || line[0] == '#' || line.rfind("name\t", 0) == 0 || eq == std::string::npos) continue;
         std::vector<Slot> v;
         std::stringstream ss(line.substr(eq + 1));
         for (std::string e; std::getline(ss, e, ',');) {
@@ -165,6 +189,18 @@ std::map<std::string, std::vector<Slot>> load_file() {
     return sets;
 }
 std::string set_key(const Pouch& p, int set) { return p.key + "#" + std::to_string(set + 1); }
+// the sets' names, "name<TAB><hunter name>/<pouch>#<set><TAB><name>" lines in the same file
+std::map<std::string, std::string> load_names() {
+    std::map<std::string, std::string> names;
+    std::ifstream f(g_file);
+    for (std::string line; std::getline(f, line);) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.rfind("name\t", 0) != 0) continue;
+        const size_t tab = line.find('\t', 5);
+        if (tab != std::string::npos && tab + 1 < line.size()) names[line.substr(5, tab - 5)] = line.substr(tab + 1);
+    }
+    return names;
+}
 
 // an item's name, as the game shows it (text group 4, index = item id)
 std::string item_name(ppc::Context& ctx, uint8_t* base, uint16_t id) {
@@ -177,7 +213,7 @@ std::string item_name(ppc::Context& ctx, uint8_t* base, uint16_t id) {
     }
     return out;
 }
-bool save_file(const std::map<std::string, std::vector<Slot>>& sets) {
+bool save_file(const std::map<std::string, std::vector<Slot>>& sets, const std::map<std::string, std::string>& names) {
     std::ofstream f(g_file, std::ios::trunc);
     f << "# Cha-Cha item sets (MODS -> GAMEPLAY -> ITEM SETS): <hunter name>/<pouch>#<set>=item:count per pouch slot\n";
     for (const auto& [k, v] : sets) {
@@ -185,17 +221,21 @@ bool save_file(const std::map<std::string, std::vector<Slot>>& sets) {
         for (size_t i = 0; i < v.size(); ++i) f << (i ? "," : "") << v[i].id << ':' << v[i].count;
         f << '\n';
     }
+    for (const auto& [k, n] : names)
+        if (!n.empty()) f << "name\t" << k << '\t' << n << '\n';
     return static_cast<bool>(f);
 }
 
-void register_set(ppc::Context& ctx, uint8_t* base, int set) {
+void register_set(ppc::Context& ctx, uint8_t* base, int set, const std::string* name = nullptr) {
     const Pouch p = pouch(ctx, base);
     if (!p.addr) return;
     auto sets = load_file();
+    auto names = load_names();
     std::vector<Slot>& v = sets[set_key(p, set)] = read_slots(base, p.addr, p.slots);
+    if (name) names[set_key(p, set)] = *name;
     int items = 0;
     for (const Slot& s : v) items += s.id ? 1 : 0;
-    if (!save_file(sets)) {
+    if (!save_file(sets, names)) {
         play(ctx, base, kError);
         return notify("Couldn't save the item set");
     }
@@ -301,6 +341,7 @@ void menu_texts() {  // the Register / Load sub-list
 void enter_pick(ppc::Context& ctx, uint8_t* base, uint32_t lobby, Pick pick) {
     const Pouch p = pouch(ctx, base);
     const auto sets = load_file();
+    const auto names = load_names();
     for (int k = 0; k < kSets; ++k) {
         const auto it = sets.find(set_key(p, k));
         std::vector<std::pair<std::string, int>> items;
@@ -311,7 +352,8 @@ void enter_pick(ppc::Context& ctx, uint8_t* base, uint32_t lobby, Pick pick) {
         if (items.empty()) {
             label = tr_fmt("Set {1} (empty)", {std::to_string(k + 1)});
         } else {
-            std::string first = items.front().first;
+            const auto named = names.find(set_key(p, k));
+            std::string first = named != names.end() ? named->second : items.front().first;
             if (utf8_chars(first) > 16) first = utf8_prefix(first, 15) + ".";
             label = tr_fmt("Set {1}: {2}", {std::to_string(k + 1), first});
         }
@@ -358,6 +400,40 @@ void enter_pick(ppc::Context& ctx, uint8_t* base, uint32_t lobby, Pick pick) {
     play(ctx, base, kChoose);
 }
 
+// Register asks for the set's name first (the on-screen keyboard; its answer comes on a later frame)
+struct Naming {
+    int set = -1;  // the set being named (-1: none)
+    bool answered = false, confirmed = false;
+    std::string name;
+};
+Naming g_naming;
+constexpr size_t kNameMax = kJpGame ? 12 : 16;  // characters: the set list's width
+
+std::string clean_name(const std::u16string& t) {  // no tabs / line breaks (the file), no < > (the game's text markup)
+    std::u16string s;
+    for (char16_t c : t)
+        if (c >= 0x20 && c != u'<' && c != u'>') s += c;
+    const auto space = [](char16_t c) { return c == u' ' || c == u'\u3000'; };
+    while (!s.empty() && space(s.back())) s.pop_back();
+    size_t i = 0;
+    while (i < s.size() && space(s[i])) ++i;
+    return utf8(s.substr(i));
+}
+
+bool start_naming(ppc::Context& ctx, uint8_t* base, int set) {
+    const Pouch p = pouch(ctx, base);
+    if (!p.addr) return false;
+    const auto names = load_names();
+    const auto it = names.find(set_key(p, set));
+    g_naming = {set};
+    if (ask_text(it != names.end() ? utf16(it->second) : std::u16string(), kNameMax, [](bool ok, const std::u16string& t) {
+            g_naming.answered = true, g_naming.confirmed = ok, g_naming.name = clean_name(t);
+        }))
+        return true;
+    g_naming = {};
+    return false;
+}
+
 void leave_pick(uint8_t* base, uint32_t lobby) {
     const Pick was = g_pick;
     g_pick = Pick::None;
@@ -397,6 +473,19 @@ PPC_FUNC(box_menu_step) {
         if (step) ppc::st16(base, lobby + Lobby(0x6F16), kOrder[(std::min(kPos[before], n - 1) + step + n) % n]);
     }
     const uint16_t level_now = ppc::ld16(base, lobby + Lobby(0x6F1A));
+    if (g_pick != Pick::None && g_naming.set >= 0) {  // the keyboard is up over the set list (the game reads an idle pad)
+        if (g_naming.answered) {
+            const Naming n = g_naming;
+            g_naming = {};
+            if (n.confirmed) {
+                register_set(ctx, base, n.set, &n.name);
+                leave_pick(base, lobby);
+                ppc::st16(base, lobby + Lobby(0x6F1A), 0);  // back to the options
+            }  // cancelled: back in the set list, nothing changed
+        }
+        ctx.r[3] = 0;
+        return;
+    }
     if (g_pick != Pick::None) {
         // left / right (menu direction bits from FUN_0221A430, with key repeat: 1 up, 2 down, 4 left, 8 right - seen
         // in a window) turn the pouch window's pages, as Store Items turns the box's
@@ -415,6 +504,10 @@ PPC_FUNC(box_menu_step) {
             ppc::st16(base, lobby + Lobby(0x6F1A), 1);
         } else if (ctx.r[3] == 1 && ppc::ld16(base, lobby + Lobby(0x6F16)) == kOption) {
             const int set = ppc::ld16(base, lobby + Lobby(0x6F18));
+            if (g_pick == Pick::Register && start_naming(ctx, base, set)) {  // its name first; registered on the answer
+                ctx.r[3] = 0;
+                return;
+            }
             if (g_pick == Pick::Register) register_set(ctx, base, set);
             else load_set(ctx, base, set);
             leave_pick(base, lobby);

@@ -51,6 +51,31 @@ bool boot_state(uint32_t state) { return g_states.count(state) != 0; }
 std::atomic<uint32_t> g_widget{0};      // start_menu_widget
 std::atomic<uint32_t> g_generation{0};  // start_menu_generation
 
+void set_option(ppc::Context& ctx, uint8_t* base, uint32_t option, uint32_t value);
+constexpr uint32_t kSGameRef = G(0x101FDB9C);   // sGame::mpInstance: game option n is the byte at +0x270 + n
+constexpr uint32_t kControllerOption = 0x1D;   // 1 Pro Controller, 0 GamePad
+// No GamePad connected (MH3U_CONTROLLER unset or pro-only: runtime/os/input.cpp)
+const bool g_no_gamepad = [] {
+    char* v = nullptr;
+    size_t n = 0;
+    const bool set = _dupenv_s(&v, &n, "MH3U_CONTROLLER") == 0 && v;
+    const std::string mode = set ? v : "";
+    std::free(v);
+    return mode != "pro" && mode != "gamepad";
+}();
+
+// A save set to the GamePad (one from Cemu or a console, copied over) gets "Connection to the set controller could not
+// be detected" each time the main menu opens: there is none, and the game never switches by itself. Once the boot
+// save setup is done (the save loaded), it is switched to the Pro Controller that Cha-Cha is.
+void controller_to_pro(ppc::Context& ctx, uint8_t* base) {
+    const uint32_t game = ppc::ld32(base, kSGameRef);
+    if (!game || base[game + 0x270 + kControllerOption] != 0) return;
+    const ppc::Context saved = ctx;
+    set_option(ctx, base, kControllerOption, 1);
+    ctx = saved;
+    std::printf("boot prompts: the save was set to the GamePad - now the Pro Controller\n");
+}
+
 PPC_FUNC(start_menu_step) {
     const uint32_t self = ctx.r[3], state = ppc::ld32(base, self + kMenuState);
     static uint32_t seen = ~0u;
@@ -61,6 +86,7 @@ PPC_FUNC(start_menu_step) {
         seen = state;
         std::printf("boot prompts: start menu state %u\n", state);
         if (state == 7) core::g_main_menu_opened = true;  // the main menu: anchor for "@N" scripts (dev_anchor.h)
+        if (g_enabled && g_no_gamepad && !boot_state(state)) controller_to_pro(ctx, base);
     }
     if (!g_enabled || !boot_state(state)) return sub_027695A0__orig(ctx, base);
     const uint32_t pad = ppc::ld32(base, kSAppPad), save = ppc::ld32(base, kSAppSaveData);

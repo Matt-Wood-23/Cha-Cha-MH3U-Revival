@@ -71,7 +71,7 @@
 {"Item set {1} registered (1 item, Gunner's Pouch)", "アイテムマイセット{1}を登録しました\n（１個・ガンナーのポーチ）"},
 {"Item set {1} registered ({2} items, Blademaster's Pouch)", "アイテムマイセット{1}を登録しました\n（{2}個・剣士のポーチ）"},
 {"Item set {1} registered ({2} items, Gunner's Pouch)", "アイテムマイセット{1}を登録しました\n（{2}個・ガンナーのポーチ）"},
-{"Key Quest Markers", "キークエストマーカー"},
+{"Key Quest Markers", "キークエマーカー"},
 {"Keyboard Settings", "キーボード設定"},
 {"Keys", "キー"},
 {"Large monsters on Port Tanzia\nquests get the health for the\nhunters on the quest, as in\nlater games: 65% alone, 80% for\ntwo, 90% for three, full health\nfor four.", "タンジアの港のクエストで\n大型モンスターのHPが\n参加人数に合わせて変化\nします。１人６５％、２人\n８０％、３人９０％、４人で\n１００％になります。"},

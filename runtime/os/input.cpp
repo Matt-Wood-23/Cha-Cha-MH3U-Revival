@@ -1,7 +1,8 @@
 // Input: host input (runtime/input: keyboard + mouse and SDL gamepads, docs/input.md) drives, by default, a Wii U
 // Pro Controller on WPAD/KPAD channel 0 with no GamePad connected (MH3U_CONTROLLER=pro-only, the default): new saves
-// are set to the Pro Controller by the game itself, and a save set to the GamePad switches after one "The set
-// controller could not be detected" notice. MH3U_CONTROLLER=pro keeps the GamePad connected (touch screen only; the
+// are set to the Pro Controller by the game itself, and a save set to the GamePad (copied from Cemu or a console) is
+// switched to it once it loads (src/game/boot_prompts.cpp; the game itself only shows "Connection to the set
+// controller could not be detected" each time its main menu opens). MH3U_CONTROLLER=pro keeps the GamePad connected (touch screen only; the
 // game follows its saved controller option); MH3U_CONTROLLER=gamepad drives the GamePad (vpad channel 0) instead.
 // No Wii Remotes.
 //

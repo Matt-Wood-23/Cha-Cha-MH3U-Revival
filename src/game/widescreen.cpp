@@ -18,7 +18,7 @@
 //   number): squeezed about the centre by 1 / k on the TV. Corner 0 decides for its quad from all four raw x: a
 //   sprite as wide as the 16:9 screen (the dark layer behind dialogs) keeps full width; with the in-quest priorities
 //   (context +0x1B8: 5 with a negative unit offset x at the caller's frame + 0x10, or 7 ending left of x 760) it
-//   goes to the left edge.
+//   goes to the left edge, the HP and stamina bars there 1.5 times as long (bar_scale).
 // - Name tags and speech bubbles: each projects a point and places it on a fixed 1920-wide canvas, which the squeeze
 //   pulled toward the centre. The projected x is widened by k: over hunters in a quest (uIDCockpitAbovehead,
 //   0x025F2F30), in the hall and over NPCs (uIDLobbyNpcMsg, 0x026A8F30), over teammates and Cha-Cha (uIDCockpitSign,
@@ -97,6 +97,9 @@ struct Area {
     float x_min = 0, y_min = 0, y_max = 0, shift = 0;
 };
 thread_local Area g_area;
+// what puts a piece of the layout being drawn back in the centre (layout x; 0 for a centred layout), for overlays
+thread_local float g_centre_back = 0.0f;
+thread_local bool g_overlay = false;
 // corner 0 of an ID sprite's quad decides its factor and shift for corners 1..3
 thread_local float g_spr_factor = 1.0f, g_spr_shift = 0.0f;
 // the stretched copy of a piece's matrix the draw uploads (guest memory)
@@ -125,6 +128,10 @@ void probe(const char* fmt, ...) {
 
 void set_single(ppc::Context& ctx, int fr, double v) { ctx.f[fr].ps0 = ctx.f[fr].ps1 = ppc::round_single(v); }
 float squeeze() { return 1.0f / k(); }  // the HUD's x scale: 1920 / canvas width
+// The HP and stamina bars on a wide screen (user 2026-12-04: 1.5 times as long): 1.5 from 21:9 (k 4/3) on, less in
+// between so a full bar stays clear of the minimap on a screen a little wider than 16:9. Their start (layout x).
+constexpr float kBarX0 = 180.0f;
+float bar_scale() { return 1.0f + 0.5f * std::min(1.0f, (k() - 1.0f) * 3.0f); }
 float centring() { return 960.0f * (1.0f - squeeze()); }  // in screen pixels (1920 wide)
 
 PPC_FUNC(camera_aspect) {
@@ -141,8 +148,12 @@ PPC_FUNC(hud_place) {
     g_layout = vptr;
     if (g_probe) probe("layout %08x gui %08x x %.0f", vptr, ctx.r[28], ctx.f[31].ps0);
     float off = centring();
+    g_centre_back = 0.0f;
     for (const Side& s : kSides)
-        if (s.vptr == vptr) off = s.right ? 2.0f * centring() : 0.0f;
+        if (s.vptr == vptr) {
+            off = s.right ? 2.0f * centring() : 0.0f;
+            g_centre_back = (s.right ? -960.0f : 960.0f) * (k() - 1.0f);  // the layout draws x at off + x / k
+        }
     set_single(ctx, 31, ctx.f[31].ps0 + off);
     g_area = {};
     for (const Region& r : kRegions)
@@ -169,7 +180,21 @@ PPC_FUNC(sprite_x) {
         // with the field menu (unit offset -86: the Moga Hunt Log frame), whose texts are uIDCommonFrame's (centred,
         // with the help box under the menu)
         constexpr int32_t kMenuPanel = static_cast<int32_t>(0xC2AC0000);  // -86.0f
-        if (prio == 5 && offset < 0 && offset != kMenuPanel) shift = -(1.0f - s);
+        if (prio == 5 && offset < 0 && offset != kMenuPanel) {
+            shift = -(1.0f - s);
+            // the HP and stamina bars, longer (bar_scale): their frames (rows at y 25 / 50: a left cap ending at x 180,
+            // the body from x 180, an end cap) and fills (y 38 / 60, from x 180). Bodies and fills stretch from x 180,
+            // end caps move with the body's end, the left caps stay. The layout x goes to kBarX0 + (x - kBarX0) ss +
+            // move before the squeeze to the left edge.
+            const float y = ppc::ldf32(base, c + 4), b = bar_scale();
+            if (b != 1.0f && y >= 18.0f && y < 66.0f && lo >= 145.0f && hi > kBarX0 + 2.0f) {
+                const bool frame_row = y < 32.0f || (y >= 46.0f && y < 56.0f);
+                const bool cap = frame_row && lo > kBarX0 + 2.0f;
+                const float ss = cap ? 1.0f : b, move = cap ? (lo - kBarX0) * (b - 1.0f) : 0.0f;
+                factor = s * ss;
+                shift = s * (ss - 1.0f + (kBarX0 * (1.0f - ss) + move) / 960.0f) - (1.0f - s);
+            }
+        }
         if (prio == 5 && offset == 0) {
             // the aim overlay (crosshair, the bowgun scope) stays centred, except: the scope's guide lines, which run to
             // the 16:9 edges, run to the screen's (their outer piece stretched: the edge end to the screen edge, the
@@ -244,7 +269,7 @@ void piece(ppc::Context& ctx, uint8_t* base, bool stretch) {
     } else if (g_probe) {
         probe("text layout %08x obj %08x x %.0f y %.0f", g_layout, ppc::ld32(base, m - 0x10), tx, ty);
     }
-    const float shift = area_shift(cx, ty);
+    const float shift = g_overlay ? g_centre_back : area_shift(cx, ty);
     if (s == 1.0f && shift == 0.0f) return;
     if (!g_matrix)
         if (core::GuestMemory* gm = core::GuestMemory::current()) g_matrix = gm->alloc_hle(64, 16);
@@ -268,6 +293,7 @@ void set_widescreen(float factor) {
     if (k() != 1.0f) std::printf("widescreen: %.3f x 16:9 (HUD canvas %ld wide)\n", k(), std::lround(1920.0 * k()));
 }
 float widescreen() { return k(); }
+void set_overlay(bool on) { g_overlay = on; }
 
 float aspect_factor(const std::string& setting, int width, int height) {
     if (setting == "21:9") return 64.0f / 27.0f / (16.0f / 9.0f);  // 2560x1080 (3440x1440 is 43:18, close)

@@ -9,6 +9,7 @@
 
 #include "gui_util.h"
 #include "menu_mouse.h"
+#include "widescreen.h"
 #include "guest_memory.h"
 #include "ppc_context.h"
 
@@ -16,6 +17,7 @@
 #include <array>
 #include <bit>
 #include <cstdio>
+#include <chrono>
 #include <cstdlib>
 #include <map>
 #include <string>
@@ -99,6 +101,11 @@ constexpr uint32_t kKeyTop = 0xFF2C3A48, kKeyBottom = 0xFF1C2630, kKeySelTop = 0
 constexpr uint32_t kCaret = 0xFFE0E0E0;
 
 TextIo g_io;
+// Cha-Cha's own entry (ask_text): who gets the answer once the host entry is over
+std::function<void(bool, const std::u16string&)> g_ask;
+// after an own entry the controller stays the keyboard's until its buttons are let go: the press that confirmed it would
+// otherwise reach the screen under it as a new press
+bool g_hold_pad = false;
 bool g_open = false;
 Mode g_mode = kFirstMode;
 std::u16string g_text;
@@ -273,7 +280,34 @@ void press(int k) {
     }
 }
 
+// MH3U_KBD_ASK=<seconds> (tests): an entry of our own that many seconds after the first frame, over whatever is up
+void dev_ask() {
+    static const double at = [] {
+        char* v = nullptr;
+        size_t n = 0;
+        const double s = _dupenv_s(&v, &n, "MH3U_KBD_ASK") == 0 && v ? std::atof(v) : 0;
+        std::free(v);
+        return s;
+    }();
+    static const auto start = std::chrono::steady_clock::now();
+    static bool done = false;
+    if (at <= 0 || done || std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count() < at) return;
+    done = ask_text(u"", 12, [](bool, const std::u16string&) {});
+}
+
 bool active() {
+    dev_ask();
+    if (g_ask) {
+        std::u16string answer;
+        bool confirmed = false;
+        if (g_io.result && g_io.result(answer, confirmed)) {
+            const auto done = std::move(g_ask);
+            g_ask = nullptr;
+            if (g_io.end) g_io.end();
+            g_hold_pad = true;
+            done(confirmed, answer);
+        }
+    }
     std::u16string text;
     size_t max = 0;
     const bool waiting = g_io.waiting && g_io.waiting(text, max);
@@ -293,26 +327,52 @@ bool active() {
         g_cursor = kFirstKey;
         g_area_caret = -1;
         g_walk.reset();
-        if (g_io.own_controller) g_io.own_controller(waiting);
+        if (g_io.own_controller) g_io.own_controller(waiting || g_hold_pad);
         std::printf("soft keyboard: %s (frame %u)\n", waiting ? "up" : "down", menu_frame());
     }
     if (waiting) g_text = text, g_max = max;
+    if (g_hold_pad && !waiting && !(g_io.buttons ? g_io.buttons() : 0)) {
+        g_hold_pad = false;
+        if (g_io.own_controller) g_io.own_controller(false);
+    }
     return waiting;
+}
+
+// A copy of the template showing s, its text's top at the object's y whatever the template does. A message's text sits
+// in a box (+0xD0 wide, +0xD4 high floats) the anchor (cGUIObj2D +0xA0: bits 28-29 horizontal, 30-31 vertical) puts
+// against x, y, and some templates centre their text in that box: the help lines of the item box and the JP village
+// menu (0x4FF00000: the box centred on y, and 0 high, so the text centred on y) put every label half a line high.
+// Each takes a box at the top left, one line high (the font's height, +0xCC), where any alignment of one line in it
+// is the same; tested (the JP village menu): top anchor alone or the height alone still half a line high, both right.
+// The copy keeps them for later texts (set_clone_text lays out again).
+std::vector<std::pair<uint32_t, uint32_t>> g_poke;  // MH3U_KBD_POKE=<off>=<word>,... (hex): set on every copy (dev)
+uint32_t label_copy(ppc::Context& ctx, uint8_t* base, uint32_t s) {
+    const uint32_t c = gui::clone_message(ctx, base, g_msg_src, s);
+    if (!c) return 0;
+    const uint32_t flags = ppc::ld32(base, c + 0xA0) & 0x0FFFFFFFu;
+    const uint32_t line = std::bit_cast<uint32_t>(static_cast<float>(ppc::ld32(base, c + 0xCC)));
+    if (ppc::ld32(base, c + 0xA0) != flags || ppc::ld32(base, c + 0xD4) != line || !g_poke.empty()) {
+        ppc::st32(base, c + 0xA0, flags);
+        ppc::st32(base, c + 0xD4, line);
+        for (const auto& [off, word] : g_poke) ppc::st32(base, c + off, word);
+        gui::set_clone_text(ctx, base, c, s);
+    }
+    return c;
 }
 
 // the copies' texts (outside the draw: set here, in the step)
 void update_texts(ppc::Context& ctx, uint8_t* base) {
     if (!g_msg_src) return;
     for (int k = 0; k < kKeys; ++k)
-        if (!g_labels[static_cast<size_t>(k)]) g_labels[static_cast<size_t>(k)] = gui::clone_message(ctx, base, g_msg_src, str(key_label(k, g_mode)));
+        if (!g_labels[static_cast<size_t>(k)]) g_labels[static_cast<size_t>(k)] = label_copy(ctx, base, str(key_label(k, g_mode)));
     if (g_labels_mode != g_mode) {
         g_labels_mode = g_mode;
         for (int k = 0; k <= kShift; ++k) gui::set_clone_text(ctx, base, g_labels[static_cast<size_t>(k)], str(key_label(k, g_mode)));
     }
     const std::string field = utf8(g_text), count = g_max ? std::to_string(g_text.size()) + "/" + std::to_string(g_max) : "";
-    if (!g_field) g_field = gui::clone_message(ctx, base, g_msg_src, str(field.empty() ? " " : field)), g_field_shown = field;
+    if (!g_field) g_field = label_copy(ctx, base, str(field.empty() ? " " : field)), g_field_shown = field;
     else if (field != g_field_shown) gui::set_clone_text(ctx, base, g_field, str(field.empty() ? " " : field)), g_field_shown = field;
-    if (!g_count) g_count = gui::clone_message(ctx, base, g_msg_src, str(count.empty() ? " " : count)), g_count_shown = count;
+    if (!g_count) g_count = label_copy(ctx, base, str(count.empty() ? " " : count)), g_count_shown = count;
     else if (count != g_count_shown) gui::set_clone_text(ctx, base, g_count, str(count.empty() ? " " : count)), g_count_shown = count;
     // a PC IME's windows at the field, by the caret
     const float caret = 24 + text_w(g_field_shown, kFieldScale);
@@ -480,21 +540,48 @@ bool draw_hook(ppc::Context& ctx, uint8_t* base, uint32_t inst) {
     // the keyboard goes with the template's instance (the game's last ones are the GamePad's, or hidden: drawn through
     // them, nothing shows on the TV)
     if (inst != g_msg_inst || !g_poly_src || !g_msg_src || !g_count) return false;
+    if (static uint32_t dumped = 0; g_probe && dumped != g_msg_src) {  // the template's words, once per template
+        dumped = g_msg_src;
+        std::printf("soft keyboard: template %08X:", g_msg_src);
+        for (uint32_t o = 0; o < 0x130; o += 4) std::printf("%s%08X", o % 32 ? " " : "\n  ", ppc::ld32(base, g_msg_src + o));
+        std::printf("\n");
+    }
     g_base_sx = std::bit_cast<float>(ppc::ld32(base, g_msg_src + 0x10));
     g_base_sy = std::bit_cast<float>(ppc::ld32(base, g_msg_src + 0x24));
     gui::draw_original(ctx, base, inst);
     if (dev) ppc::st32(base, dev + 0x1B8, (keep & ~kPrioMask) | std::min(g_prio_top[screen] + 1, kPrioMask));
+    set_overlay(true);  // centred on a wide screen, whatever the carrier's place (the chat window's: the left edge)
     draw_keyboard(ctx, base, inst);
+    set_overlay(false);
     if (dev) ppc::st32(base, dev + 0x1B8, keep);
     return true;
 }
 
 }  // namespace
 
+bool ask_text(const std::u16string& initial, size_t max, std::function<void(bool, const std::u16string&)> done) {
+    if (g_ask || g_open || !g_io.begin || !g_io.result) return false;
+    g_ask = std::move(done);
+    g_io.begin(initial, max);
+    return true;
+}
+
 void register_soft_keyboard(TextIo io) {
     g_io = std::move(io);
     if (char* v = nullptr; _dupenv_s(&v, nullptr, "MH3U_KBD_PROBE") == 0 && v) {
         g_probe = *v == '1';
+        std::free(v);
+    }
+    if (char* v = nullptr; _dupenv_s(&v, nullptr, "MH3U_KBD_POKE") == 0 && v) {
+        for (char* p = v; *p;) {
+            char* e = nullptr;
+            const uint32_t off = std::strtoul(p, &e, 16);
+            if (*e != '=') break;
+            const uint32_t word = std::strtoul(e + 1, &p, 16);
+            if (off < 0x130 && off % 4 == 0) g_poke.emplace_back(off, word);
+            if (*p == ',') ++p;
+            else break;
+        }
         std::free(v);
     }
     set_overlay_hook(&active, &step);

@@ -20,7 +20,15 @@ struct TextIo {
     std::function<uint32_t()> buttons;            // the buttons held at the last pad read (VPAD bits)
     // where the text shows (TV pixels: the field, the caret's x in it), for a PC IME's composition / candidate windows
     std::function<void(float x, float y, float w, float h, float caret)> text_area;
+    // an entry of Cha-Cha's own (ask_text): start one, end it, and its outcome once confirmed or cancelled (true then)
+    std::function<void(const std::u16string& initial, size_t max)> begin;
+    std::function<void()> end;
+    std::function<bool(std::u16string& text, bool& confirmed)> result;
 };
 void register_soft_keyboard(TextIo io);
+// Cha-Cha's own text entry (an item set's name): the keyboard comes up as for the game's (the PC keyboard and its IME
+// type into it too); `done` gets the text once it is confirmed (true) or cancelled (false), on the guest thread the next
+// frame. False if an entry is already up. Without a window the text is MH3U_TEXT_INPUT (or "Hunter"), confirmed at once.
+bool ask_text(const std::u16string& initial, size_t max, std::function<void(bool confirmed, const std::u16string& text)> done);
 
 }  // namespace mh3u::game
