@@ -1,0 +1,15 @@
+# Instructions followed by a call to a hook registered with ppc::set_hook (recomp_emit; ppc_context.h hook_slot): for
+# patching a value mid-function, where an override of the whole function (overrides.txt) cannot reach.
+# Format: 0xADDR name # hook, purpose
+0x02BA0474 sCamera::vf6+0x23C # src/game/widescreen.cpp: fdivs f11 = viewport width / height (the camera aspect), times the widescreen factor
+0x0228CAF4 uID::setupCanvas? # src/game/widescreen.cpp: li r0, 0x780 = a TV layout's canvas width, widened
+0x02A7220C uGUI::draw? # src/game/widescreen.cpp: fmuls f29 = the GUI draw scale; the layout's x (f31) to the centre or a screen edge
+0x025E2450 uDrawIDSprite::drawSprite? # src/game/widescreen.cpp: fsubs f6 = ID sprite x / 960 - 1, squeezed / at the left edge
+0x025F2F30 uIDCockpitAbovehead::move? # src/game/widescreen.cpp: fmadds f7 = projected x/w + 1 (above-head tag), widened
+0x026A8F30 uIDLobbyNpcMsg::toScreen? # src/game/widescreen.cpp: fadds f9 = projected x + 1 (hall tags, NPC bubbles), widened
+0x026181CC uIDCockpitSign::tagA? # src/game/widescreen.cpp: fmadds f7 = projected x/w + 1 (teammate tags), widened
+0x02618994 uIDCockpitSign::tagB? # src/game/widescreen.cpp: fmadds f11 = projected x/w + 1 (teammate tags), widened
+0x02AFB53C cGUIObjPolygon::draw? # src/game/widescreen.cpp: addi r4 = the piece's matrix; full-screen pieces stretched, region shift
+0x02AFC748 cGUIObjTexture::draw? # src/game/widescreen.cpp: as above
+0x02AFDC60 cGUIObjTextureSet::draw? # src/game/widescreen.cpp: as above
+0x02B00C44 cGUIObjMessage::draw? # src/game/widescreen.cpp: addi r4 = the text's matrix; region shift

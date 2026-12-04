@@ -93,6 +93,9 @@
 0x025B9418 uEnemy::motionWindow? # us 0x025B9038; src/game/alatreon_turn.cpp: (em, ...) motion window check; around Alatreon's run-turn steps (state 1, returns 0x0249AB08 / 0x0249ABD8) the yaw step (S+0x94) is scaled by the frame time
 0x025D2838 FUN_025d24b8 # us 0x025D24B8; src/game/alatreon_turn.cpp: called just before Alatreon's state 2 run-turn steps (return 0x0249AF38): its yaw is noted
 0x0249ABCC FUN_0249a6d8 # us 0x0249A6D8; src/game/alatreon_turn.cpp: called just after Alatreon's state 2 run-turn steps (return 0x0249AFE0): the yaw step is scaled by the frame time
+0x02359F98 uEffect053::move # us 0x02359AA4; src/game/desert_boats.cpp: the Jhen Mohran arena's boat set (boats, gong, dragonator); runs as it is, then blends the sailing boats between 30 Hz ticks
+0x02358B18 uEffect053::sailStep? # us 0x02358624; src/game/desert_boats.cpp: a sailing boat's per-frame step machine (never reads the frame time); run on a 30 Hz clock (boats sailed FPS / 30 times too fast)
+0x02357570 uEffect053::gongStep? # us 0x0235707C; src/game/desert_boats.cpp: the gong's per-frame step (a timer adding 1.0 a frame drives its swing); run on a 30 Hz clock
 # JP only:
 0x02D93868 MtStream::read? # src/game/event_quest_fix.cpp: called from rQuestData::vf10 (0x02076B10) for a text field: on a Western record the other four languages are read and dropped (Event Quest Fix, JP)
 0x02D637A8 heapOf? # src/game/event_quest_fix.cpp: called from 0x021657D8 after the boot quest table is filled: the revival's event quests (quest\revival) are added to it (Event Quest Fix, JP)

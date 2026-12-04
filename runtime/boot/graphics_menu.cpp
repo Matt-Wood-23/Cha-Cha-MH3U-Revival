@@ -28,12 +28,14 @@ const std::vector<std::string> kFpsNames = {"Monitor", "30", "60", "120", "144",
 const std::vector<std::string> kDofModes = {"original", "off", "enhanced"};
 const std::vector<std::string> kDofNames = {"Original", "Off", "Enhanced"};
 const std::vector<std::string> kOffOn = {"Off", "On"};
+const std::vector<std::string> kAspects = {"16:9", "auto", "21:9", "32:9"};  // config.ini aspect_ratio
+const std::vector<std::string> kAspectNames = {"16:9", "Fit Screen", "21:9", "32:9"};
 const std::vector<std::string> kLevels = {"off", "lite", "full"};  // global illumination, reflections
 const std::vector<std::string> kLevelNames = {"Off", "Lite", "Full"};
 const std::vector<int> kDistances = {100, 110, 120, 130, 140, 150, 160, 180, 200};  // percent (issue #17)
 
 enum Row {  // seven rows a page at most (settings_page.cpp)
-    kDisplayMode, kWindowSize, kResolution, kScaling, kFrameRate, kVSync,  // page 1: the screen
+    kDisplayMode, kWindowSize, kResolution, kScaling, kAspectRatio, kFrameRate, kVSync,  // page 1: the screen
     kLook, kBloom, kDepthOfField, kAmbientOcclusion, kGlobalIllumination, kReflections, kVignette,  // page 2: the picture
     kModernCamera, kCameraDistance,  // page 3: the camera (user 2026-11-10)
     kRowCount,
@@ -140,6 +142,8 @@ std::vector<game::SettingRow> GraphicsMenu::rows() {
     r[kResolution] = {"Internal Resolution", "The resolution the game is drawn at.\nTakes effect the next time you start.", scales, scale};
     r[kScaling] = {"Scaling", "How the picture fits the screen: Smooth\nblends pixels, Sharp keeps them crisp.", {"Smooth", "Sharp"},
                    s.sharp_scaling ? 1 : 0};
+    r[kAspectRatio] = {"Aspect Ratio", "Fit Screen matches your monitor's shape.\nWider than 16:9 shows more to the sides.\nTakes effect the next time you start.",
+                       kAspectNames, index_of(kAspects, s.aspect_ratio)};
     r[kFrameRate] = {"Frame Rate Limit", "The most frames per second the game\ndraws (Monitor: its refresh rate). Takes\neffect the next time you start.",
                      kFpsNames, index_of(kFps, s.fps_limit)};
     r[kVSync] = {"VSync", "Waits for the display: no tearing, a\nlittle more delay. Takes effect the next\ntime you start.", kOffOn,
@@ -186,6 +190,7 @@ void GraphicsMenu::change(int row, int value) {
         case kWindowSize: s.window_size = at(window_sizes(presenter_)); break;
         case kResolution: s.render_scale = at(kScales); break;
         case kScaling: s.sharp_scaling = value != 0; break;
+        case kAspectRatio: s.aspect_ratio = at(kAspects); break;
         case kFrameRate: s.fps_limit = at(kFps); break;
         case kVSync: s.vsync = value != 0; break;
         case kLook: s.look = value ? "tri" : "original"; break;

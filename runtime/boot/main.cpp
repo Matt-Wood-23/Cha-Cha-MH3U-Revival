@@ -24,9 +24,11 @@
 #include "hammer_spin.h"
 #include "lance_charge.h"
 #include "wyverns_fire.h"
+#include "desert_boats.h"
 #include "sns_dive.h"
 #include "buff_icons.h"
 #include "alatreon_turn.h"
+#include "widescreen.h"
 #include "event_quest_fix.h"
 #include "frame_limit.h"
 #include "monster_hp.h"
@@ -599,9 +601,11 @@ int main(int argc, char** argv) {
     game::register_hammer_spin();   // the hammer spin's golf-swing gate counts loops, not the frame time
     game::register_lance_charge();  // the lance charge drains stamina by the frame time, not per frame
     game::register_wyverns_fire();  // Wyvern's Fire + the bowgun underwater recoil push by the frame time, not per frame
+    game::register_desert_boats();  // the Jhen Mohran arena's boats on a 30 Hz clock, blended between ticks
     game::register_sns_dive();      // the SnS underwater dive's sink by the frame time, not per frame
     game::register_buff_icons();    // the buff icons beside a hunter's name cycle by the frame time, not per frame
     game::register_alatreon_turn(); // Alatreon's running turn by the frame time, not per frame
+    game::register_widescreen();    // Aspect Ratio: the camera, HUD layouts and name tags of a wider picture
     // the other version's event quests readable (JP build: also the revival's event quests at boot)
     game::register_event_quest_fix({[&vfs](const std::string& dir) {
                                         std::vector<std::string> names;
@@ -710,6 +714,26 @@ int main(int argc, char** argv) {
         input::init(paths.data, false);
     }
     gfx::register_gx2(r);
+    {  // Aspect Ratio (CFG > Display Settings), once before the game makes its HUD layouts: Fit Screen ("auto")
+       // follows the screen the game fills (the window, or its display when borderless / fullscreen).
+       // MH3U_ASPECT=<W>x<H> or a setting value overrides it (headless checks).
+        int sw = 0, sh = 0;
+        std::string aspect = settings.aspect_ratio;
+        size_t n = 0;
+        if (char* v = nullptr; _dupenv_s(&v, &n, "MH3U_ASPECT") == 0 && v) {
+            aspect = sscanf_s(v, "%dx%d", &sw, &sh) == 2 ? "auto" : v;
+            std::free(v);
+        } else if (!headless) {
+            auto* w = static_cast<SDL_Window*>(presenter.window_handle());
+            SDL_Rect b{};
+            if (settings.display_mode != "windowed" && SDL_GetDisplayBounds(SDL_GetDisplayForWindow(w), &b)) sw = b.w, sh = b.h;
+            else SDL_GetWindowSizeInPixels(w, &sw, &sh);
+        }
+        const float k = game::aspect_factor(aspect, sw, sh);
+        game::set_widescreen(k);
+        gfx::set_widescreen(k);
+        input::set_picture_width(k);  // the mouse pointer on menus: the picture's middle 16:9
+    }
     audio::register_ax(r, !headless);
 
     std::atomic<bool> guest_done{false}, pipelines_ready{false};

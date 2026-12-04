@@ -1,0 +1,15 @@
+# config/hooks.txt for the JP v96 executable (the same instructions; addresses from the workspace's
+# build/ultrawide/build_pack.py port, which checks the words around each).
+# Format: 0xADDR name # hook, purpose
+0x02B9FDAC sCamera::vf6+0x23C # src/game/widescreen.cpp: camera aspect
+0x0228CACC uID::setupCanvas? # src/game/widescreen.cpp: TV layout canvas width
+0x02A71B44 uGUI::draw? # src/game/widescreen.cpp: GUI draw scale / layout x
+0x025E27D0 uDrawIDSprite::drawSprite? # src/game/widescreen.cpp: ID sprite x
+0x025F32B0 uIDCockpitAbovehead::move? # src/game/widescreen.cpp: above-head tag x
+0x026A9234 uIDLobbyNpcMsg::toScreen? # src/game/widescreen.cpp: hall tags, NPC bubbles x
+0x0261854C uIDCockpitSign::tagA? # src/game/widescreen.cpp: teammate tags x
+0x02618D14 uIDCockpitSign::tagB? # src/game/widescreen.cpp: teammate tags x
+0x02AFAE74 cGUIObjPolygon::draw? # src/game/widescreen.cpp: piece matrix
+0x02AFC080 cGUIObjTexture::draw? # src/game/widescreen.cpp: piece matrix
+0x02AFD598 cGUIObjTextureSet::draw? # src/game/widescreen.cpp: piece matrix
+0x02B0057C cGUIObjMessage::draw? # src/game/widescreen.cpp: text matrix

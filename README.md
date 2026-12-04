@@ -179,13 +179,13 @@ You don't have to go back to the title screen to change anything:
 
 | Row | What you change |
 |---|---|
-| **Display Settings** | Display Mode (windowed, borderless, fullscreen), Window Size, Internal Resolution, Scaling (smooth or sharp), Frame Rate Limit, VSync |
+| **Display Settings** | Display Mode (windowed, borderless, fullscreen), Window Size, Internal Resolution, Scaling (smooth or sharp), Aspect Ratio (16:9, Fit Screen, 21:9, 32:9), Frame Rate Limit, VSync |
 | **Graphics Settings** | Look (Original or Tri), Bloom, Depth of Field, Ambient Occlusion, Global Illumination, Reflections, Vignette |
 | **Camera Settings** | Modern Camera (on / off), Camera Distance (the game's own up to 200 %) |
 | **Mods** | Quest Scaling, Auto Carve, Texture Packs, Instant Gathering, Instant Carve, Auto Delivery, Key Quest Markers |
 
 Left / right (or a click on a value) changes it, and it is saved at once; most changes show straight away, while
-Internal Resolution, Frame Rate Limit and VSync apply the next time you start. **B** goes back. Display and Graphics
+Internal Resolution, Aspect Ratio, Frame Rate Limit and VSync apply the next time you start. **B** goes back. Display and Graphics
 Settings are also in the title screen's Options → Game Options, next to Controller and Keyboard Settings.
 
 <p align="center">
@@ -346,6 +346,8 @@ How the port works: [docs/runtime.md](docs/runtime.md), [docs/engine.md](docs/en
 - **Dusklight**: the Twilight Princess PC port whose front end Cha-Cha's first front end followed.
 - **Yakumo**: the asset-free release model Cha-Cha follows: a release build plus your own dump, nothing from the
   game shipped.
+- **SilversRayGA** ([Cha-Cha-Plus](https://github.com/SilversRayGA/Cha-Cha-Plus)): the mid-function hooks
+  (`config/hooks.txt`) and wide render targets this fork's Aspect Ratio setting is built on.
 - **Ghidra**, for reverse engineering.
 - **Libraries:** SDL3, zstd, the Vulkan SDK (shaderc, glslang, SPIRV-Tools; on Android the NDK's shaderc), FFmpeg's
   libavcodec on Linux and Android ([docs/release/THIRD_PARTY_NOTICES.md](docs/release/THIRD_PARTY_NOTICES.md)).

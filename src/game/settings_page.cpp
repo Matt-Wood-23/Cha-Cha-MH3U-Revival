@@ -71,6 +71,7 @@ std::vector<SettingRow> g_rows;
 int g_cursor = 0;
 uint32_t g_owner = 0;  // the uIDOption the copies below belong to
 std::vector<uint32_t> g_label_copies, g_value_copies;
+std::vector<std::string> g_label_texts, g_value_texts;  // the text each copy shows
 std::map<std::string, uint32_t> g_strings;
 bool g_installed = false;
 HoverWalk g_walk;                              // the pointer's hover
@@ -184,11 +185,20 @@ void update_copies(ppc::Context& ctx, uint8_t* base, uint32_t opt) {
         for (uint32_t c : g_value_copies) gui::drop_message(c);
         g_label_copies.assign(g_rows.size(), 0);
         g_value_copies.assign(g_rows.size(), 0);
+        g_label_texts.assign(g_rows.size(), {});
+        g_value_texts.assign(g_rows.size(), {});
     }
+    // the copies follow their rows' texts: another page with as many rows reuses them (Display Settings and Graphics
+    // Settings both have seven since the Aspect Ratio row - the other page's labels stayed, user 2026-12-03)
     const uint32_t label_b = ppc::ld32(base, opt + kTextB), value_b = ppc::ld32(base, opt + kValueB);
+    const auto follow = [&](uint32_t& copy, std::string& shown, uint32_t src, const std::string& text) {
+        if (!copy) copy = gui::clone_message(ctx, base, src, str(text));
+        else if (shown != text) gui::set_clone_text(ctx, base, copy, str(text));
+        shown = text;
+    };
     for (size_t i = 0; i < g_rows.size(); ++i) {
-        if (!g_label_copies[i]) g_label_copies[i] = gui::clone_message(ctx, base, label_b, str(g_rows[i].label));
-        if (!g_value_copies[i]) g_value_copies[i] = gui::clone_message(ctx, base, value_b, str(value_name(g_rows[i])));
+        follow(g_label_copies[i], g_label_texts[i], label_b, g_rows[i].label);
+        follow(g_value_copies[i], g_value_texts[i], value_b, value_name(g_rows[i]));
     }
 }
 
@@ -200,6 +210,8 @@ void refresh_rows(ppc::Context& ctx, uint8_t* base) {
     for (size_t i = 0; i < fresh.size() && i < g_value_copies.size(); ++i) {
         if (value_name(fresh[i]) != value_name(g_rows[i])) gui::set_clone_text(ctx, base, g_value_copies[i], str(value_name(fresh[i])));
         if (fresh[i].label != g_rows[i].label) gui::set_clone_text(ctx, base, g_label_copies[i], str(fresh[i].label));
+        if (i < g_value_texts.size()) g_value_texts[i] = value_name(fresh[i]);
+        if (i < g_label_texts.size()) g_label_texts[i] = fresh[i].label;
     }
     g_rows = std::move(fresh);
 }
@@ -213,8 +225,10 @@ void change(ppc::Context& ctx, uint8_t* base, uint32_t opt, int step) {
     gui::play_sound(ctx, base, 8, kSound, kSoundF1, kSoundF2);
     const std::string shown = value_name(r);
     if (g_page->change) g_page->change(g_cursor, r.value);
-    if (static_cast<size_t>(g_cursor) < g_value_copies.size())
+    if (static_cast<size_t>(g_cursor) < g_value_copies.size()) {
         gui::set_clone_text(ctx, base, g_value_copies[static_cast<size_t>(g_cursor)], str(shown));
+        if (static_cast<size_t>(g_cursor) < g_value_texts.size()) g_value_texts[static_cast<size_t>(g_cursor)] = shown;
+    }
     refresh_rows(ctx, base);  // a change may change other rows (their values, or what is offered)
 }
 
@@ -332,7 +346,7 @@ void forget_layouts() {
     for (uint32_t c : g_label_copies) gui::drop_message(c);  // their texts back to the GUI's pool
     for (uint32_t c : g_value_copies) gui::drop_message(c);
     gui::drop_message(g_header);
-    g_owner = 0, g_label_copies.clear(), g_value_copies.clear();
+    g_owner = 0, g_label_copies.clear(), g_value_copies.clear(), g_label_texts.clear(), g_value_texts.clear();
     g_frame_owner = g_help_inst = g_set_src = 0, g_edge_src[0] = g_edge_src[1] = 0;
     g_box = 0;
     for (uint32_t& r : g_rects) r = 0;

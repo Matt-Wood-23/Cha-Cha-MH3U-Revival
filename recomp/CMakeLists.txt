@@ -85,7 +85,7 @@ else()
   add_custom_command(
     OUTPUT ${game_sources} ${MH3U_RECOMP_OUT}/functions.h
     COMMAND recomp_emit ${MH3U_REPO_ROOT} ${MH3U_RECOMP_OUT} ${MH3U_RECOMP_FILES} ${MH3U_RECOMP_ARGS}
-    DEPENDS recomp_emit ${MH3U_RECOMP_CONFIG}/functions.csv ${MH3U_RECOMP_CONFIG}/switches.csv ${MH3U_RECOMP_CONFIG}/overrides.txt
+    DEPENDS recomp_emit ${MH3U_RECOMP_CONFIG}/functions.csv ${MH3U_RECOMP_CONFIG}/switches.csv ${MH3U_RECOMP_CONFIG}/overrides.txt ${MH3U_RECOMP_CONFIG}/hooks.txt
     COMMENT "Recompiling the game into ${MH3U_RECOMP_OUT}")
 endif()
 add_library(mh3u_recomp_game STATIC ${game_sources})

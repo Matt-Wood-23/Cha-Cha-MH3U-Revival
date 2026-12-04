@@ -409,6 +409,7 @@ struct Image {
     VkImageAspectFlags aspect = VK_IMAGE_ASPECT_COLOR_BIT;
     VkImageType type = VK_IMAGE_TYPE_2D;
     uint32_t width = 0, height = 0, layers = 1, levels = 1;
+    float sx = 1.0f, sy = 1.0f;  // render targets: image pixels per guest pixel (internal resolution, widescreen)
     bool cube = false;
     VkImageLayout layout = VK_IMAGE_LAYOUT_UNDEFINED;
     std::map<uint64_t, VkImageView> views;
@@ -644,6 +645,17 @@ private:
     // scissors and point sizes follow. Shaders sample with normalised coordinates, so they need no change.
     float scale_ = 1.0f;
     uint32_t scaled(uint32_t v) const { return std::max(1u, static_cast<uint32_t>(std::lround(v * scale_))); }
+    // widescreen (set_widescreen): the TV-sized render targets and their 1/2 .. 1/16 copies are this much wider than
+    // the guest's; the game's camera and HUD are widened to match (src/game/widescreen.cpp)
+    std::atomic<float> want_wide_{1.0f};
+    float wide_ = 1.0f;             // this frame's
+    uint32_t tv_w_ = 0, tv_h_ = 0;  // the guest TV buffer size (GX2SetTVBuffer)
+    bool wide_target(const GuestSurface& s) const;
+    void apply_widescreen();
+    void set_widescreen(float factor, uint32_t tv_w, uint32_t tv_h) override {
+        want_wide_ = std::clamp(std::isfinite(factor) ? factor : 1.0f, 1.0f, 3.0f);
+        if (tv_w && tv_h) tv_w_ = tv_w, tv_h_ = tv_h;
+    }
     VkPipeline post_pipe_ = VK_NULL_HANDLE;
     std::unique_ptr<Image> post_;
     bool init_post(std::string* error);
@@ -1236,12 +1248,16 @@ Image* VkRenderer::target(const GuestSurface& s, bool depth, bool upload) {
     usage |= depth ? VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT : VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
     VkImageAspectFlags aspect = VK_IMAGE_ASPECT_COLOR_BIT;
     if (depth) aspect = VK_IMAGE_ASPECT_DEPTH_BIT | (has_stencil(format) ? VK_IMAGE_ASPECT_STENCIL_BIT : 0);
-    auto img = create_image(format, VK_IMAGE_TYPE_2D, scaled(s.width), scaled(s.height), 1, false, usage, aspect);
+    const bool wide = wide_ != 1.0f && wide_target(s);
+    const uint32_t iw = wide ? std::max(1u, static_cast<uint32_t>(std::lround(s.width * scale_ * wide_))) : scaled(s.width);
+    auto img = create_image(format, VK_IMAGE_TYPE_2D, iw, scaled(s.height), 1, false, usage, aspect);
     if (!img) return nullptr;
     img->surf = s;
+    img->sx = static_cast<float>(img->width) / static_cast<float>(s.width);
+    img->sy = static_cast<float>(img->height) / static_cast<float>(s.height);
     img->base_swizzle = fd.swizzle;
     if (upload && !depth && !fd.block) {
-        if (scale_ == 1.0f) {
+        if (img->width == s.width && img->height == s.height) {
             upload_surface(*img, s, fd, 1);
         } else {  // guest pixels at guest size, then scaled into the target
             auto staging = create_image(format, VK_IMAGE_TYPE_2D, s.width, s.height, 1, false,
@@ -2533,17 +2549,26 @@ void VkRenderer::draw(const DrawState& st, const DrawCall& call) {
     // VK_EXT_depth_range_unrestricted is there) the range is taken as it is; in 0..1 clip space (half-z draws, older
     // GPUs) the clamped 0..1 range already gives window z = ndc z.
     const bool clamp_range = !pipe_desc_.neg_one;
-    VkViewport v{st.viewport[0] * scale_, (st.viewport[1] + st.viewport[3]) * scale_, st.viewport[2] * scale_, -st.viewport[3] * scale_,
+    // (per target: widescreen targets are wider than their guest size, src/game/widescreen.cpp)
+    const Image* ref = depth;
+    for (uint32_t t = 0; t < ncolor; ++t)
+        if (colors[t]) {
+            ref = colors[t];
+            break;
+        }
+    const float sx = ref ? ref->sx : scale_, sy = ref ? ref->sy : scale_;
+    VkViewport v{st.viewport[0] * sx, (st.viewport[1] + st.viewport[3]) * sy, st.viewport[2] * sx, -st.viewport[3] * sy,
                  clamp_range ? std::clamp(st.viewport[4], 0.0f, 1.0f) : st.viewport[4],
                  clamp_range ? std::clamp(st.viewport[5], 0.0f, 1.0f) : st.viewport[5]};
     if (v.width <= 0.0f) v = {0.0f, static_cast<float>(rh), static_cast<float>(rw), -static_cast<float>(rh), 0.0f, 1.0f};
     vkCmdSetViewport(c, 0, 1, &v);
     VkRect2D sc{{0, 0}, {rw, rh}};
     if (st.scissor_set) {
-        const uint32_t x = std::min(static_cast<uint32_t>(st.scissor[0] * scale_), rw),
-                       y = std::min(static_cast<uint32_t>(st.scissor[1] * scale_), rh);
+        const uint32_t x = std::min(static_cast<uint32_t>(st.scissor[0] * sx), rw),
+                       y = std::min(static_cast<uint32_t>(st.scissor[1] * sy), rh);
+        const auto len = [](uint32_t n, float k) { return std::max(1u, static_cast<uint32_t>(std::lround(n * k))); };
         sc = {{static_cast<int32_t>(x), static_cast<int32_t>(y)},
-              {std::min(scaled(st.scissor[2]), rw - x), std::min(scaled(st.scissor[3]), rh - y)}};
+              {std::min(len(st.scissor[2], sx), rw - x), std::min(len(st.scissor[3], sy), rh - y)}};
     }
     vkCmdSetScissor(c, 0, 1, &sc);
     vkCmdSetBlendConstants(c, st.blend_constant);
@@ -3476,10 +3501,41 @@ Image* VkRenderer::post_process(Image& src) {
     return post_.get();
 }
 
+// The TV-sized targets and their 1/2 .. 1/16 copies (1920x1080, 960x540 ... and the GX2 aligned sizes of each -
+// width to 32, height to 16), as the ultrawide pack for Cemu resizes. Shadow maps, the GamePad's targets and other
+// off-screen targets keep their size. (After Cha-Cha-Plus's widescreen, SilversRayGA/Cha-Cha-Plus c22c4534.)
+bool VkRenderer::wide_target(const GuestSurface& s) const {
+    if (!tv_w_ || !tv_h_) return false;
+    for (uint32_t n = 0; n <= 4; ++n) {
+        const uint32_t w = tv_w_ >> n, h = tv_h_ >> n;
+        if ((s.width == w || s.width == ((w + 31) & ~31u)) && (s.height == h || s.height == ((h + 15) & ~15u))) return true;
+    }
+    return false;
+}
+
+// A new widescreen factor (any thread: set_widescreen) is taken at the end of a frame: the cached render targets are
+// dropped (the game clears them before use) and made again at the new width.
+void VkRenderer::apply_widescreen() {
+    const float want = want_wide_;
+    if (want == wide_) return;
+    wide_ = want;
+    std::printf("renderer: widescreen %.3f (%s)\n", wide_, wide_ == 1.0f ? "16:9" : "wider TV targets");
+    for (auto& [k, t] : targets_)
+        if (wide_target(t->surf)) fc().garbage.push_back(std::move(t));
+    std::erase_if(targets_, [](const auto& kv) { return !kv.second; });
+    for (auto& [k, v] : spare_targets_)
+        std::erase_if(v, [&](std::unique_ptr<Image>& t) {
+            if (!wide_target(t->surf)) return false;
+            fc().garbage.push_back(std::move(t));
+            return true;
+        });
+}
+
 Renderer::Frame VkRenderer::end_frame() {
     Frame out;
     if (!recording_) begin();
     end_rendering();
+    apply_widescreen();
     // GamePad inset: the last GamePad image, scaled to 30% of the TV width, in the bottom-right corner
     if (gamepad_view_ == 1 && tv_written_ && drc_written_ && tv_ && drc_) {
         const int32_t w = static_cast<int32_t>(tv_->width) * 3 / 10;

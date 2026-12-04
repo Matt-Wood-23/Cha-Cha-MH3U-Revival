@@ -108,6 +108,9 @@ void take_look(float& x, float& y);
 // The pointer on the TV image, 0..1 across and down (the image is fitted into the window, centred); false when the
 // mouse is not a pointer now or is outside the image.
 bool pointer_position(float& u, float& v);
+// The TV image's width in 16:9 widths (the Aspect Ratio's factor, src/game/widescreen.h): pointer_position and the IME
+// area then map to the image's middle 16:9. Set before the game runs.
+void set_picture_width(float k);
 // Left clicks in pointer mode since the last call.
 int take_clicks();
 // Presses buttons (VPAD bits) for the next 3 reads, as a click does; d-pad directions alone for the next read only

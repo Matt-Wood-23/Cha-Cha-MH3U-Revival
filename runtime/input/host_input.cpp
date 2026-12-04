@@ -149,6 +149,7 @@ bool g_menu_open = false, g_pointer = false, g_recapture = false;
 std::set<int> g_pointer_down;  // mouse buttons held in pointer mode (pointer_button gives their game buttons)
 float g_ptr_x = -1, g_ptr_y = -1;  // the pointer in window coordinates
 int g_win_w = 0, g_win_h = 0;        // the window's size in the same units (for pointer_position)
+float g_picture_k = 1.0f;            // set_picture_width: the TV image is this many 16:9 widths wide
 int g_clicks = 0;                    // left clicks queued for take_clicks
 std::map<uint32_t, int> g_taps;      // tap: buttons -> reads left
 SDL_Cursor* g_cursor = nullptr;  // the pointer's cursor (make_cursor), for this window height
@@ -690,8 +691,9 @@ void update() {
         // image placed as in pointer_position)
         if (g_text_area_dirty && g_text.active && g_win_w > 0 && g_win_h > 0) {
             g_text_area_dirty = false;
-            const float scale = std::min(g_win_w / 16.0f, g_win_h / 9.0f), k = 16.0f * scale / 1920.0f;
-            const float ox = (g_win_w - 16.0f * scale) * 0.5f, oy = (g_win_h - 9.0f * scale) * 0.5f;
+            const float pw = 16.0f * g_picture_k;
+            const float scale = std::min(g_win_w / pw, g_win_h / 9.0f), k = 16.0f * scale / 1920.0f;
+            const float ox = (g_win_w - 16.0f * scale) * 0.5f, oy = (g_win_h - 9.0f * scale) * 0.5f;  // the middle 16:9
             const TextArea& a = g_text_area;
             const SDL_Rect r{static_cast<int>(ox + a.x * k), static_cast<int>(oy + a.y * k), static_cast<int>(a.w * k),
                              static_cast<int>(a.h * k)};
@@ -844,11 +846,17 @@ void take_look(float& x, float& y) {
     g_look_dx = g_look_dy = 0;
 }
 
+void set_picture_width(float k) {
+    std::lock_guard g(g_m);
+    g_picture_k = std::max(k, 1.0f);
+}
+
 bool pointer_position(float& u, float& v) {
     std::lock_guard g(g_m);
     if (!g_pointer || g_win_w <= 0 || g_win_h <= 0 || g_ptr_x < 0) return false;
-    // as the presenter places the TV image: 16:9 fitted inside the window, centred
-    const float scale = std::min(g_win_w / 16.0f, g_win_h / 9.0f);
+    // as the presenter places the TV image: fitted inside the window, centred (16:9, or wider with an Aspect Ratio:
+    // then its middle 16:9, where the menus are)
+    const float scale = std::min(g_win_w / (16.0f * g_picture_k), g_win_h / 9.0f);
     const float w = 16.0f * scale, h = 9.0f * scale;
     u = (g_ptr_x - (g_win_w - w) * 0.5f) / w;
     v = (g_ptr_y - (g_win_h - h) * 0.5f) / h;
