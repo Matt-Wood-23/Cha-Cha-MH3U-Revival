@@ -648,7 +648,9 @@ int main(int argc, char** argv) {
     game::register_carving([] { input::repeat_held(input::kA, 3000); });  // hold to gather: A repeats while held
     game::register_auto_delivery();  // Auto Delivery: item goals handed in from the pouch (after the pad update)
     game::register_quest_markers();  // Key Quest Markers (MH3U_QUEST_PROBE=1: the quest list's GUI, for finding where to draw)
-    game::register_item_sets(paths.data / "save" / "80000001", [](const std::string&) {});
+    // Item sets (item_sets.cpp, upstream) are off: loading a set could put items in the wrong pouch slots, normal items
+    // in the Gunner's Ammo/Coatings, which duplicated them when put back in the box (player report 2026-12-06).
+    // game::register_item_sets(paths.data / "save" / "80000001", [](const std::string&) {});
     game::register_soft_keyboard({[](std::u16string& text, size_t& max) {  // the on-screen keyboard (game GUI)
                                       const input::TextEntry t = input::text_state();
                                       if (!t.active || t.done || t.cancelled) return false;

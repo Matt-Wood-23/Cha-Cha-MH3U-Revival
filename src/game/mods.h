@@ -2,7 +2,7 @@
 // the field menu's CFG tab > Mods (field_gfx.cpp; user 2026-11-09, with Texture Packs moved here from Display
 // Settings). Rule (user 2026-11-09): every mod is in both lists - both are built from this table, so a new Mod entry
 // shows in both by itself. The features ask mod_enabled() each time they act; boot code loads and saves the switches
-// (<data>/mods/mods.ini). Item sets are not a mod: always on.
+// (<data>/mods/mods.ini). Item sets are not a mod (and are off).
 #pragma once
 
 #include <functional>

@@ -1,4 +1,4 @@
-// Item sets (always on, no MODS switch): a seventh option "Item Sets" in the item box menu, as in MHGU, with a
+// Item sets (off: runtime/boot/main.cpp): a seventh option "Item Sets" in the item box menu, as in MHGU, with a
 // sub-list "Register Item Set" (the pouch becomes the set) / "Load Item Set" (the pouch goes into the box, then the
 // set's items come out of the box into the same pouch slots).
 //
