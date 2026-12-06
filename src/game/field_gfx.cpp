@@ -1,6 +1,6 @@
 // The field menu's CFG tab (field_gfx.cpp; "GFX" until the user renamed it 2026-11-09): Cha-Cha's settings as a tab
 // after the game's last one: Display Settings, Graphics Settings, Camera Settings and Mods (user 2026-11-10: Camera
-// Settings above Mods).
+// Settings above Mods). Offline only (2026-12-05): online the game's three plates are all in use.
 // Replaces: FUN_026615A8 (uIDCommonPauch, the field menu list's step: tab plates, rows, help) and FUN_02664F74 (the
 // same widget's Options screen step). Status: wip; checked headless with frame dumps (research log 2026-11-06, "Field
 // menu GFX tab").
@@ -237,6 +237,10 @@ bool pad_hook(ppc::Context& ctx, uint8_t* base) {
     float x = 0, y = 0;
     const auto on_tab = [&](int i) { return x >= kTabX[i][0] && x <= kTabX[i][1] && y >= kTabY0 && y <= kTabY1; };
     if (!g_gfx) {
+        // Online the game shows all three plates (Hunter / Info / Online) and the widget has no fourth, so the tab
+        // came up under the plate it was entered from, and leaving it to the left walked Hunter -> Info -> Online
+        // (player feedback 2026-12-05): no CFG tab online; the title screen's Options has the same settings.
+        if (tabs >= 3) return false;
         if (((pressed & gui::kRight) && tab == tabs - 1) || ((pressed & gui::kLeft) && tab == 0)) {
             ppc::st32(base, pad + kPressed, pressed & ~(gui::kLeft | gui::kRight));
             ppc::st32(base, pad + kRepeat, repeat & ~(gui::kLeft | gui::kRight));
@@ -302,7 +306,7 @@ PPC_FUNC(list_step) {
     std::memcpy(saved, base + menu, sizeof saved);
     if (village) base[menu + kTabs] = 3;  // the third plate shown (our tab)
     if (g_gfx) {
-        const int ours = village ? 2 : tabs;  // (with Online there is no fourth plate yet)
+        const int ours = village ? 2 : tabs;  // (never online now: see pad_hook)
         base[menu + kTab] = static_cast<uint8_t>(ours);
         ppc::st16(base, menu + kTab16, static_cast<uint16_t>(ours));
         ppc::st16(base, menu + kRowCount, kTabRowCount);

@@ -333,9 +333,24 @@ int g_page = 0;                // its page of 8 slots (left / right in the set l
 constexpr uint16_t kSetLabelBase = 380;
 constexpr uint32_t kHelpCaller = G(0x026508C4);  // the box menu's help lookup (FUN_02650890)
 
-void menu_texts() {  // the Register / Load sub-list
-    set_text(0x2F, kHelpBase + 1, "Choose a set to register the items\r\nin your pouch as.", kHelpCaller);
-    set_text(0x2F, kHelpBase + 2, "Choose a set: your pouch goes into the\r\nItem Box and the set comes out of it.", kHelpCaller);
+// The Register / Load sub-list's help names the pouch in use: Blademaster and Gunner keep separate sets, and nothing
+// else in the menu shows which ones you get (player feedback 2026-12-05). Manage Equipment, in the same menu, can
+// change the pouch, so box_menu_step keeps it current.
+int g_help_pouch = -1;  // the pouch the sub-list help names: 0 Blademaster, 1 Gunner
+void menu_texts(bool gunner) {
+    g_help_pouch = gunner;
+    set_text(0x2F, kHelpBase + 1,
+             gunner ? "Choose a set to register the items\r\nin your Gunner's Pouch as."
+                    : "Choose a set to register the items\r\nin your Blademaster's Pouch as.",
+             kHelpCaller);
+    set_text(0x2F, kHelpBase + 2,
+             gunner ? "Choose a Gunner set: your pouch goes\r\ninto the Item Box and the set comes\r\nout of it."
+                    : "Choose a Blademaster set: your pouch\r\ngoes into the Item Box and the set\r\ncomes out of it.",
+             kHelpCaller);
+}
+bool gunner_pouch(ppc::Context& ctx, uint8_t* base) {
+    const uint32_t ud = ppc::ld32(base, kSUserData);
+    return ud && call(ctx, base, sub_02199E48, ud, ud + 0x38) != 0;
 }
 
 void enter_pick(ppc::Context& ctx, uint8_t* base, uint32_t lobby, Pick pick) {
@@ -437,7 +452,7 @@ bool start_naming(ppc::Context& ctx, uint8_t* base, int set) {
 void leave_pick(uint8_t* base, uint32_t lobby) {
     const Pick was = g_pick;
     g_pick = Pick::None;
-    menu_texts();
+    menu_texts(g_preview_pouch.gunner);
     ppc::st16(base, kLabels + kOption * 2, kLabelBase);
     ppc::st16(base, kCounts + kOption * 2, 2);
     ppc::st16(base, lobby + Lobby(0x6F1E), 2);
@@ -453,6 +468,8 @@ PPC_FUNC(box_menu_step) {
         ppc::st16(base, kHelp + kOption * 2, kHelpBase);
         g_patched = true;
     }
+    if (on && g_pick == Pick::None && static_cast<int>(gunner_pouch(ctx, base)) != g_help_pouch)
+        menu_texts(gunner_pouch(ctx, base));
     // the small box (lobby+0x6F12 set: 3 options, Store / Remove / Combine, the 3-row scroll; FUN_02201508 leaves the
     // camera alone for it) gets the same 7 options with only 0-2 and Item Sets reachable and drawn
     const bool small = ppc::ld8(base, lobby + Lobby(0x6F12)) != 0;
@@ -1004,8 +1021,11 @@ void register_item_sets(const std::filesystem::path& save_dir, std::function<voi
     set_text(0x2E, 0x185 + kOption, "Item Sets");
     set_text(0x2E, kLabelBase, "Register Item Set");
     set_text(0x2E, kLabelBase + 1, "Load Item Set");
-    set_text(0x2F, kHelpBase, "Save your pouch as an item set and\r\nrefill it from the Item Box in one go.", kHelpCaller);
-    menu_texts();
+    set_text(0x2F, kHelpBase,
+             "Save your pouch as an item set and\r\nrefill it from the Item Box in one go.\r\n"
+             "Blademaster and Gunner sets are separate.",
+             kHelpCaller);
+    menu_texts(false);
     ppc::set_override(G(0x021F0E7C), &box_menu_step);
     ppc::set_override(G(0x026A6B80), &draw_options);
     ppc::set_override(G(0x02687D38), &draw_box_menu);
