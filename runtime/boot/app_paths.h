@@ -37,7 +37,7 @@ struct Settings {
     std::string display_mode = "windowed";  // "windowed", "borderless" (desktop-sized) or "fullscreen" (exclusive)
     std::string window_size = "1280x720";   // windowed mode; independent of render_scale
     bool sharp_scaling = false;              // the game image scaled to the window with nearest pixels, not smoothed
-    // the picture's shape: "16:9" (the game's), "auto" (the screen's: wider on ultrawide), "21:9" or "32:9";
+    // the picture's shape: "16:9" (the game's), "auto" (the screen's: wider on ultrawide, up to 21:9) or "21:9";
     // wider pictures keep the HUD at the screen edges (src/game/widescreen.cpp). From the next start.
     std::string aspect_ratio = "16:9";
     bool bloom = true;

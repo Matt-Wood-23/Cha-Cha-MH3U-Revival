@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace mh3u::recomp {
@@ -39,6 +40,10 @@ struct EmitEnv {
     std::function<bool(uint32_t)> undefined_call;
     // Run a registered hook (ppc::hook_slot) right after the instruction at this address (config/hooks.txt).
     std::function<bool(uint32_t)> hook_after;
+    // Runtime preset immediate at this instruction PC (e.g. `li r0, $sandstorm`), returning {patch_name, preset_name}.
+    std::function<std::pair<std::string, std::string>(uint32_t)> preset_imm;
+    // Optional C++ symbol name for PPC_FUNC(...) instead of function_name(entry) (used for patched variants).
+    std::string fn_symbol;
 };
 
 // `words[i]` is the instruction at `start + 4*i`; `comment` is copied into the function header (e.g. symbol name).

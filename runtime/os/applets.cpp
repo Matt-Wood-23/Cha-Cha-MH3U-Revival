@@ -1,6 +1,8 @@
 // erreula (error viewer) and swkbd (software keyboard): system applets the game loads with OSDynLoad.
 //
-// erreula: no UI; creation succeeds, the viewer never appears (state 0 = hidden), nothing is ever decided.
+// erreula: the error viewer's states and answers (hle_erreula_*); Cha-Cha's on-screen keyboard module draws the box and
+// decides its button (error_viewer_showing / error_viewer_decide). Before 2026-12-06 it was a stub that never decided:
+// a chat line the game refuses (6+ digits: error 199-0115) left free chat dead until chat mode was closed and opened.
 //
 // swkbd: there is no on-screen keyboard – text comes from the PC keyboard (input::begin_text: type, Backspace,
 // Enter = OK, Esc = cancel; the window title shows the text). Layouts follow Cemu's swkbd (MPL-2.0, read for the
@@ -17,6 +19,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <mutex>
 #include <string>
 #include <thread>
 
@@ -32,7 +35,22 @@ struct Swkbd {
     uint32_t param = 0;                            // guest {begin, end} for the change callback
     uint32_t pushed = 0;                           // text revision last written to the receiver
     int font_work = 0, predict_work = 0;           // pending "sub-thread" calls after create (as in Cemu)
+    uint32_t max = 0;                              // the entry's limit (to open it again)
+    uint32_t calcs = 0;                            // SwkbdCalc calls (the game's frames while the keyboard is used)
+    bool ok_told = false;                          // this entry's OK was reported to the game
+    uint32_t ok_calc = 0;                          // ... when calcs was this
 } g_kbd;
+// After OK the game checks the text and closes the form (the same frame, measured on chat). When it refuses the text
+// instead - an error while the form is still open (MH3U chat: a line with 6+ digits -> error 199-0115), or the form
+// still open kReopenCalcs frames after the OK - the entry opens again with the same text to be edited, as the console's
+// keyboard stays up. (Left done, OK stayed pressed: each time the error closed the game checked the same text again,
+// and showed the error again, until chat mode was closed.)
+constexpr uint32_t kReopenCalcs = 30;
+void reopen_refused(const char* why) {  // the entry, done, opens again with its text
+    g_kbd.ok_told = false;
+    input::begin_text(input::text_state().text, g_kbd.max);
+    std::printf("swkbd: text refused (%s): entry open again\n", why);
+}
 
 std::u16string read_u16(const uint8_t* base, uint32_t a, size_t max) {
     std::u16string s;
@@ -49,6 +67,105 @@ void write_u16(uint8_t* base, uint32_t a, const std::u16string& s, size_t cap) {
     const size_t n = std::min(s.size(), cap ? cap - 1 : 0);
     for (size_t i = 0; i < n; ++i) ppc::st16(base, a + static_cast<uint32_t>(2 * i), s[i]);
     if (cap) ppc::st16(base, a + static_cast<uint32_t>(2 * n), 0);
+}
+
+std::string to_utf8(const std::u16string& s) {
+    std::string out;
+    for (char16_t c : s) {
+        const uint32_t u = c;
+        if (u < 0x80) out += static_cast<char>(u);
+        else if (u < 0x800) out += {static_cast<char>(0xC0 | (u >> 6)), static_cast<char>(0x80 | (u & 0x3F))};
+        else out += {static_cast<char>(0xE0 | (u >> 12)), static_cast<char>(0x80 | ((u >> 6) & 0x3F)), static_cast<char>(0x80 | (u & 0x3F))};
+    }
+    return out;
+}
+
+// The error viewer. The game shows a system error (an error code, or its own text with one or two buttons) and waits
+// until a button is decided, then closes it. States as Cemu's erreula (MPL-2.0, read for the layout and states):
+// 0 hidden, 1 appearing, 2 visible, 3 disappearing; appearing and disappearing pass by themselves after a short fade.
+// Cha-Cha draws the box itself (src/game/soft_keyboard.cpp, through error_viewer_showing / error_viewer_decide).
+// AppearArg: errorType +0x00 (0 code, 1 text, 2 text + one button, 3 text + two buttons), renderTarget +0x04,
+// controllerType +0x08, errorCode +0x10 (e.g. 1990115 = 199-0115), UTF-16BE text +0x18, button 1 +0x1C,
+// button 2 +0x20, title +0x24.
+struct ErrorViewer {
+    std::mutex m;
+    uint32_t state = 0;
+    std::chrono::steady_clock::time_point since{};
+    int32_t selection = -1;  // -1 none yet, 0 the first (or only) button, 1 the second
+    uint32_t type = 0, code = 0;
+    std::u16string text, button1, button2, title;
+} g_err;
+constexpr auto kErrFade = std::chrono::milliseconds(80);
+
+void err_set(uint32_t state) {
+    g_err.state = state;
+    g_err.since = std::chrono::steady_clock::now();
+}
+void err_advance() {  // with g_err.m held
+    if ((g_err.state == 1 || g_err.state == 3) && std::chrono::steady_clock::now() - g_err.since >= kErrFade)
+        err_set(g_err.state == 1 ? 2 : 0);
+}
+
+void hle_erreula_appear_error(ppc::Context& ctx, uint8_t* base) {
+    const uint32_t a = arg(ctx, 0);
+    std::lock_guard g(g_err.m);
+    g_err.type = ppc::ld32(base, a);
+    g_err.code = ppc::ld32(base, a + 0x10);
+    g_err.text = read_u16(base, ppc::ld32(base, a + 0x18), 1024);
+    g_err.button1 = read_u16(base, ppc::ld32(base, a + 0x1C), 64);
+    g_err.button2 = read_u16(base, ppc::ld32(base, a + 0x20), 64);
+    g_err.title = read_u16(base, ppc::ld32(base, a + 0x24), 128);
+    g_err.selection = -1;
+    err_set(1);
+    std::printf("erreula: error %03u-%04u shown (type %u)%s%s\n", g_err.code / 10000, g_err.code % 10000, g_err.type,
+                g_err.text.empty() ? "" : ": ", to_utf8(g_err.text).c_str());
+    if (g_kbd.active && input::text_state().done) reopen_refused("an error over the keyboard");
+}
+void hle_erreula_disappear_error(ppc::Context&, uint8_t*) {
+    std::lock_guard g(g_err.m);
+    err_advance();
+    if (g_err.state == 1 || g_err.state == 2) err_set(3);
+}
+void hle_erreula_calc(ppc::Context&, uint8_t*) {
+    std::lock_guard g(g_err.m);
+    err_advance();
+}
+void hle_erreula_get_state(ppc::Context& ctx, uint8_t*) {
+    std::lock_guard g(g_err.m);
+    err_advance();
+    ret(ctx, g_err.state);
+}
+// Which button was decided. A one-button box (an error code, or text with OK) answers as its right button: MH3U goes on
+// after an error on the right one and shows the error again on the left one (traced 2026-12-06: left -> error 199-0115
+// again 7 frames later); Cemu's erreula answers the same way (its left / right checks are the other way round, so OK,
+// which it records as left, reads as right). Two buttons: left is the first, right the second.
+bool err_left() { return g_err.selection >= 0 && g_err.type == 3 && g_err.selection == 0; }
+bool err_right() { return g_err.selection >= 0 && (g_err.type != 3 || g_err.selection == 1); }
+void hle_erreula_is_decided(ppc::Context& ctx, uint8_t*) {
+    std::lock_guard g(g_err.m);
+    ret(ctx, g_err.selection >= 0 ? 1 : 0);
+}
+void hle_erreula_is_decided_left(ppc::Context& ctx, uint8_t*) {
+    std::lock_guard g(g_err.m);
+    ret(ctx, err_left() ? 1 : 0);
+}
+void hle_erreula_is_decided_right(ppc::Context& ctx, uint8_t*) {
+    std::lock_guard g(g_err.m);
+    ret(ctx, err_right() ? 1 : 0);
+}
+void hle_erreula_result_code(ppc::Context& ctx, uint8_t*) {  // -1 before a button is decided; then 0 (one button) or 0 / 1
+    std::lock_guard g(g_err.m);
+    const uint32_t code = g_err.selection < 0 ? 0xFFFFFFFFu : g_err.type == 3 ? static_cast<uint32_t>(g_err.selection) : 0;
+    ret(ctx, code);
+}
+void hle_erreula_result_type(ppc::Context& ctx, uint8_t*) {  // 0 none yet, 1 finish
+    std::lock_guard g(g_err.m);
+    ret(ctx, g_err.selection >= 0 ? 1 : 0);
+}
+void hle_erreula_destroy(ppc::Context&, uint8_t*) {
+    std::lock_guard g(g_err.m);
+    g_err.state = 0;
+    g_err.selection = -1;
 }
 
 #define SWKBD(name, sym) static void hle_swkbd_##name([[maybe_unused]] ppc::Context& ctx, [[maybe_unused]] uint8_t* base)
@@ -79,6 +196,8 @@ SWKBD(AppearInputForm, ) {
     std::printf("swkbd: input form opened (max %u characters)\n", max);
     g_kbd.active = true;
     g_kbd.pushed = 0;
+    g_kbd.max = max;
+    g_kbd.ok_told = false;
     ret(ctx, 1);
 }
 // BOOL SwkbdAppearKeyboard(const KeyboardArg&): keyboard only, text goes to the receiver
@@ -91,6 +210,8 @@ SWKBD(AppearKeyboard, ) {
     std::printf("swkbd: keyboard opened (buffer %u characters)\n", g_kbd.buf_size);
     g_kbd.active = true;
     g_kbd.pushed = 0;
+    g_kbd.max = g_kbd.buf_size > 1 ? g_kbd.buf_size - 1 : 0;
+    g_kbd.ok_told = false;
     ret(ctx, 1);
 }
 SWKBD(DisappearInputForm, ) {
@@ -114,6 +235,9 @@ SWKBD(SetReceiver, ) {
 // void SwkbdCalc(const ControllerInfo&): per frame on the game's thread – push typed text to the receiver
 SWKBD(Calc, ) {
     if (!g_kbd.active) return;
+    ++g_kbd.calcs;
+    if (g_kbd.ok_told && g_kbd.calcs - g_kbd.ok_calc >= kReopenCalcs && input::text_state().done)
+        reopen_refused("the form kept open after OK");
     const input::TextEntry t = input::text_state();
     if (t.revision == g_kbd.pushed) return;
     g_kbd.pushed = t.revision;
@@ -133,7 +257,11 @@ SWKBD(Calc, ) {
 SWKBD(GetStateInputForm, ) { ret(ctx, g_kbd.active ? 2 : 0); }
 SWKBD(GetStateKeyboard, ) { ret(ctx, g_kbd.active ? 2 : 0); }
 // BOOL SwkbdIsDecideOkButton(bool*) / SwkbdIsDecideCancelButton(bool*)
-SWKBD(IsDecideOkButton, ) { ret(ctx, g_kbd.active && input::text_state().done ? 1 : 0); }
+SWKBD(IsDecideOkButton, ) {
+    const bool done = g_kbd.active && input::text_state().done;
+    if (done && !g_kbd.ok_told) g_kbd.ok_told = true, g_kbd.ok_calc = g_kbd.calcs;
+    ret(ctx, done ? 1 : 0);
+}
 SWKBD(IsDecideCancelButton, ) { ret(ctx, g_kbd.active && input::text_state().cancelled ? 1 : 0); }
 // const char16_t* SwkbdGetInputFormString()
 SWKBD(GetInputFormString, ) {
@@ -181,28 +309,49 @@ SWKBD(GetDrawStringInfo, ) {
 
 }  // namespace
 
+bool error_viewer_showing(uint32_t& code, std::u16string& text, std::u16string& button1, std::u16string& button2) {
+    std::lock_guard g(g_err.m);
+    err_advance();
+    if ((g_err.state != 1 && g_err.state != 2) || g_err.selection >= 0) return false;
+    code = g_err.code;
+    text = g_err.type == 0 ? std::u16string() : g_err.text;  // type 0: the code alone (the system has the words)
+    button1 = g_err.type >= 2 ? g_err.button1 : std::u16string();
+    button2 = g_err.type == 3 ? g_err.button2 : std::u16string();
+    return true;
+}
+
+void error_viewer_decide(int button) {
+    std::lock_guard g(g_err.m);
+    err_advance();
+    if ((g_err.state != 1 && g_err.state != 2) || g_err.selection >= 0) return;
+    g_err.selection = button == 1 && g_err.type == 3 ? 1 : 0;
+    std::printf("erreula: error %03u-%04u answered (button %d)\n", g_err.code / 10000, g_err.code % 10000, g_err.selection);
+}
+
 void register_applets(Runtime&) {
     const char* erreula_created[] = {
         "erreula.ErrEulaCreate__3RplFPUcQ3_2nn7erreula10RegionTypeQ3_2nn7erreula8LangTypeP8FSClient",
     };
+#define E(fn, sym) ppc::register_import("erreula." sym, &fn);
+    E(hle_erreula_appear_error, "ErrEulaAppearError__3RplFRCQ3_2nn7erreula9AppearArg")
+    E(hle_erreula_disappear_error, "ErrEulaDisappearError__3RplFv")
+    E(hle_erreula_calc, "ErrEulaCalc__3RplFRCQ3_2nn7erreula14ControllerInfo")
+    E(hle_erreula_get_state, "ErrEulaGetStateErrorViewer__3RplFv")
+    E(hle_erreula_is_decided, "ErrEulaIsDecideSelectButtonError__3RplFv")
+    E(hle_erreula_is_decided_left, "ErrEulaIsDecideSelectLeftButtonError__3RplFv")
+    E(hle_erreula_is_decided_right, "ErrEulaIsDecideSelectRightButtonError__3RplFv")
+    E(hle_erreula_result_code, "ErrEulaGetResultCode__3RplFv")
+    E(hle_erreula_result_type, "ErrEulaGetResultType__3RplFv")
+    E(hle_erreula_destroy, "ErrEulaDestroy__3RplFv")
+#undef E
     const char* idle[] = {
-        "erreula.ErrEulaAppearError__3RplFRCQ3_2nn7erreula9AppearArg",
         "erreula.ErrEulaAppearHomeNixSign__3RplFRCQ3_2nn7erreula14HomeNixSignArg",
-        "erreula.ErrEulaCalc__3RplFRCQ3_2nn7erreula14ControllerInfo",
         "erreula.ErrEulaChangeLang__3RplFQ3_2nn7erreula8LangType",
-        "erreula.ErrEulaDestroy__3RplFv",
-        "erreula.ErrEulaDisappearError__3RplFv",
         "erreula.ErrEulaDisappearHomeNixSign__3RplFv",
         "erreula.ErrEulaDrawDRC__3RplFv",
         "erreula.ErrEulaDrawTV__3RplFv",
-        "erreula.ErrEulaGetResultCode__3RplFv",
-        "erreula.ErrEulaGetResultType__3RplFv",
         "erreula.ErrEulaGetSelectButtonNumError__3RplFv",
-        "erreula.ErrEulaGetStateErrorViewer__3RplFv",
         "erreula.ErrEulaIsAppearHomeNixSign__3RplFv",
-        "erreula.ErrEulaIsDecideSelectButtonError__3RplFv",
-        "erreula.ErrEulaIsDecideSelectLeftButtonError__3RplFv",
-        "erreula.ErrEulaIsDecideSelectRightButtonError__3RplFv",
         "erreula.ErrEulaIsSelectCursorActive__3RplFv",
         "erreula.ErrEulaSetControllerRemo__3RplFQ3_2nn7erreula14ControllerType",
         // swkbd calls with nothing to do: no on-screen keyboard is drawn or navigated

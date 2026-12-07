@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -48,6 +49,9 @@ public:
 };
 
 std::shared_ptr<Tree> host_tree(std::filesystem::path root);
+
+// Wraps another tree so it only answers stat/list/open while enabled() returns true.
+std::shared_ptr<Tree> gated_tree(std::shared_ptr<Tree> inner, std::function<bool()> enabled);
 
 // Guest paths are UTF-8; build the host path without the deprecated u8path.
 std::filesystem::path utf8_path(const std::string& s);

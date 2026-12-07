@@ -2585,9 +2585,13 @@ void VkRenderer::draw(const DrawState& st, const DrawCall& call) {
     // constant part is capped small and a slope-scaled part (in pixels of the layer's own depth slope, so at most
     // ~2 pixels of overlap on screen at any distance) handles the grazing far sea of issue #8.
     // MH3U_RENDER_DEBUG=64 restores the raw constant offset. A clamp needs the depthBiasClamp feature.
+    // Loc Lac's shadow decals (kage) use the game's smallest decal offset (-32, slope 0) and lie a unit or two behind
+    // other surfaces (Tri's geometry): the forced slope pushed them through those at grazing angles, as dark blocks
+    // in the tunnel and the market. While Loc Lac is on, such layers keep the game's own offset, as on the console
+    // and Cemu (which the town was made against); vanilla Port Tanzia's sea and effect layers use -192..-384.
     if (pipe_desc_.depth_bias) {
         const float off = std::fabs(st.poly_offset[bias_back ? 2 : 0]), scale = std::fabs(st.poly_offset[bias_back ? 3 : 1]);
-        const bool raw = debug_ & 64;
+        const bool raw = (debug_ & 64) || (exact_decal_bias() && off == 32.0f && scale == 0.0f);
         vkCmdSetDepthBias(c, raw ? -off : -std::min(off, 16.0f), vk_.depth_bias_clamp ? -std::fabs(st.poly_offset[4]) : 0.0f,
                           raw ? -scale : -std::max(scale, 2.0f));
     }

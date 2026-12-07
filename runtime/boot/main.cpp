@@ -43,6 +43,7 @@
 #include "item_sets.h"
 #include "soft_keyboard.h"
 #include "lang.h"
+#include "loclac.h"
 #include "mods.h"
 #include "menu_mouse.h"
 #include "text_trace.h"
@@ -508,13 +509,20 @@ int main(int argc, char** argv) {
     os::register_coreinit_time(r);
     os::register_nn_act(r);
     // files: /vol/content and /vol/code = update over base from the user's dump, /vol/save = <data>/save; files in
-    // <data>/mods/content (laid out like the game's content folder: nativeCafe/...) replace the game's own
+    // <data>/mods/content (laid out like the game's content folder: nativeCafe/...) replace the game's own.
+    // Loc Lac's content (game::find_loclac_content: the release zip extracted into <data>/mods) sits above
+    // <data>/mods/content and only answers while Mod::LocLac is on; without all of its files the mod stays off.
+    stdfs::path loclac_dir = game::find_loclac_content(paths.data / "mods");
+    game::set_mod_files_missing(game::Mod::LocLac, loclac_dir.empty());
+    if (loclac_dir.empty()) loclac_dir = paths.data / "mods" / "loclac" / "content";
+    std::shared_ptr<fs::Tree> loclac_content =
+        fs::gated_tree(fs::host_tree(loclac_dir), [] { return game::mod_enabled(game::Mod::LocLac); });
     std::shared_ptr<fs::Tree> content_mods;
     if (std::error_code ec; stdfs::is_directory(paths.data / "mods" / "content", ec)) {
         content_mods = fs::host_tree(paths.data / "mods" / "content");
         std::printf("content mods: %s\n", (paths.data / "mods" / "content").string().c_str());
     }
-    fs::OverlayFs vfs = game->make_fs(paths.saves(), content_mods);
+    fs::OverlayFs vfs = game->make_fs(paths.saves(), std::vector<std::shared_ptr<fs::Tree>>{loclac_content, content_mods});
     r.vfs = &vfs;
     os::register_coreinit_fs(r);
     os::register_nn_save(r);
@@ -550,8 +558,14 @@ int main(int argc, char** argv) {
     game::set_mod_enabled(game::Mod::TexturePacks, settings.texture_packs);
     dlc_content.load_mods();
     settings.texture_packs = game::mod_enabled(game::Mod::TexturePacks);  // MH3U_TEXTURE_PACKS (settings_env)
+    game::register_loclac(mem);
+    gfx::set_exact_decal_bias(game::mod_enabled(game::Mod::LocLac));
     game::set_mod_listener([](game::Mod m, bool on) {
         if (m == game::Mod::TexturePacks) gfx::set_texture_packs(on);
+        if (m == game::Mod::LocLac) {
+            game::set_loclac_active(on);
+            gfx::set_exact_decal_bias(on);
+        }
     });
     // DLC > Mods > Texture Dump: the whole game's textures, shown on the game's download screen
     dlc_content.set_texture_dump([&vfs, dir = paths.data / "texture_dump"] { g_texture_dump.start(vfs, dir); }, [] {
@@ -666,7 +680,9 @@ int main(int argc, char** argv) {
                                       text = t.text;
                                       confirmed = t.done && !t.cancelled;
                                       return true;
-                                  }});
+                                  },
+                                  &input::set_clipboard});  // the Copy key (a chat line to the clipboard)
+    game::register_error_box({&os::error_viewer_showing, &os::error_viewer_decide});  // the system error viewer's box
     game::register_menu_mouse({&input::set_menu_open, &input::pointer_position, &input::take_clicks, &input::tap});  // menus: mouse = pointer
     game::set_frame_capture(&gfx::dump_next_frame);
     os::set_test_shot_hook(&gfx::dump_next_frame);  // MH3U_CONTROL "shot"

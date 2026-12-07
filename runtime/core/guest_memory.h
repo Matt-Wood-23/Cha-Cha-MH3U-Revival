@@ -16,6 +16,8 @@ namespace mh3u::core {
 // Fixed guest memory map used by the runtime (see docs/runtime.md).
 namespace layout {
 constexpr uint32_t kCodeBase = 0x02000000;      // .syscall + .text
+constexpr uint32_t kPatchCaveBase = 0x03200000; // compiled Cemu patch codecaves (after .text, within +/-32 MiB b/bl)
+constexpr uint32_t kPatchCaveEnd = 0x03300000;
 constexpr uint32_t kDataBase = 0x10000000;      // .rodata .data .module_id .bss .ipc_smem
 constexpr uint32_t kMem2HeapBase = 0x10600000;  // MEM2 default heap arena (after .ipc_smem)
 constexpr uint32_t kMem2HeapEnd = 0x50000000;

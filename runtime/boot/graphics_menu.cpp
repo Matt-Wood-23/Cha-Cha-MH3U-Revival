@@ -4,6 +4,7 @@
 
 #include "filters.h"
 #include "gx2.h"
+#include "loclac.h"
 #include "modern_camera.h"
 #include "mods.h"
 #include "presenter.h"
@@ -28,20 +29,36 @@ const std::vector<std::string> kFpsNames = {"Monitor", "30", "60", "120", "144",
 const std::vector<std::string> kDofModes = {"original", "off", "enhanced"};
 const std::vector<std::string> kDofNames = {"Original", "Off", "Enhanced"};
 const std::vector<std::string> kOffOn = {"Off", "On"};
-const std::vector<std::string> kAspects = {"16:9", "auto", "21:9", "32:9"};  // config.ini aspect_ratio
-const std::vector<std::string> kAspectNames = {"16:9", "Fit Screen", "21:9", "32:9"};
+const std::vector<std::string> kAspects = {"16:9", "auto", "21:9"};  // config.ini aspect_ratio (32:9 dropped 2026-12-06)
+const std::vector<std::string> kAspectNames = {"16:9", "Fit Screen", "21:9"};
 const std::vector<std::string> kLevels = {"off", "lite", "full"};  // global illumination, reflections
 const std::vector<std::string> kLevelNames = {"Off", "Lite", "Full"};
 const std::vector<int> kDistances = {100, 110, 120, 130, 140, 150, 160, 180, 200};  // percent (issue #17)
+// Loc Lac City's presets (mods.ini loclac_night_mode 0-3, loclac_sandstorm 0-1; the Cemu pack's rules.txt presets)
+const std::vector<std::string> kLocLacTimes = {"Hourly", "Half-hourly", "Always Day", "Always Night"};
 
 enum Row {  // seven rows a page at most (settings_page.cpp)
     kDisplayMode, kWindowSize, kResolution, kScaling, kAspectRatio, kFrameRate, kVSync,  // page 1: the screen
     kLook, kBloom, kDepthOfField, kAmbientOcclusion, kGlobalIllumination, kReflections, kVignette,  // page 2: the picture
     kModernCamera, kCameraDistance,  // page 3: the camera (user 2026-11-10)
     kRowCount,
-    kModsFirst = kRowCount  // page 4: the mods (mods.h), one row each
+    kModsFirst = kRowCount  // page 4: in-game mods (mods.h, in_game == true), one row each
 };
-constexpr int kModCount = static_cast<int>(game::Mod::Count);
+
+const std::vector<game::Mod>& in_game_mods() {
+    static const std::vector<game::Mod> list = [] {
+        std::vector<game::Mod> out;
+        for (int m = 0; m < static_cast<int>(game::Mod::Count); ++m) {
+            const auto mod = static_cast<game::Mod>(m);
+            if (game::mod_info(mod).in_game) out.push_back(mod);
+        }
+        return out;
+    }();
+    return list;
+}
+
+// after the mods' rows: Loc Lac City's time of day and sandstorm, while its files are there (user 2026-12-06)
+int loclac_rows() { return game::mod_files_missing(game::Mod::LocLac) ? 0 : 2; }
 
 int level(const std::string& s) { return s == "full" ? 2 : s == "lite" ? 1 : 0; }
 
@@ -122,7 +139,9 @@ game::SettingsPage GraphicsMenu::part(const char* title, int first, int end) {
 game::SettingsPage GraphicsMenu::display_page() { return part("Display Settings", kDisplayMode, kLook); }
 game::SettingsPage GraphicsMenu::graphics_page() { return part("Graphics Settings", kLook, kModernCamera); }
 game::SettingsPage GraphicsMenu::camera_page() { return part("Camera Settings", kModernCamera, kRowCount); }
-game::SettingsPage GraphicsMenu::mods_page() { return part("Mods", kModsFirst, kModsFirst + kModCount); }
+game::SettingsPage GraphicsMenu::mods_page() {
+    return part("Mods", kModsFirst, kModsFirst + static_cast<int>(in_game_mods().size()) + loclac_rows());
+}
 
 std::vector<game::SettingRow> GraphicsMenu::rows() {
     std::lock_guard g(m_);
@@ -134,7 +153,8 @@ std::vector<game::SettingRow> GraphicsMenu::rows() {
         if (std::abs(kScales[i] - s.render_scale) < 0.01f) scale = static_cast<int>(i);
     }
     const std::vector<std::string> sizes = window_sizes(presenter_);
-    std::vector<game::SettingRow> r(kRowCount + kModCount);
+    const std::vector<game::Mod>& mods = in_game_mods();
+    std::vector<game::SettingRow> r(kRowCount + mods.size() + static_cast<size_t>(loclac_rows()));
     r[kDisplayMode] = {"Display Mode", "Play in a window, borderless at desktop\nresolution, or in exclusive fullscreen.", kDisplayNames,
                        index_of(kDisplayModes, s.display_mode)};
     r[kWindowSize] = {"Window Size", "The size of the window in windowed mode.\nThe picture is scaled to fit it.", sizes,
@@ -142,7 +162,7 @@ std::vector<game::SettingRow> GraphicsMenu::rows() {
     r[kResolution] = {"Internal Resolution", "The resolution the game is drawn at.\nTakes effect the next time you start.", scales, scale};
     r[kScaling] = {"Scaling", "How the picture fits the screen: Smooth\nblends pixels, Sharp keeps them crisp.", {"Smooth", "Sharp"},
                    s.sharp_scaling ? 1 : 0};
-    r[kAspectRatio] = {"Aspect Ratio", "Fit Screen matches your monitor's shape.\nWider than 16:9 shows more to the sides.\nTakes effect the next time you start.",
+    r[kAspectRatio] = {"Aspect Ratio", "Fit Screen matches your monitor's shape,\nup to 21:9; wider shows more to the sides.\nTakes effect the next time you start.",
                        kAspectNames, index_of(kAspects, s.aspect_ratio)};
     r[kFrameRate] = {"Frame Rate Limit", "The most frames per second the game\ndraws (Monitor: its refresh rate). Takes\neffect the next time you start.",
                      kFpsNames, index_of(kFps, s.fps_limit)};
@@ -166,19 +186,36 @@ std::vector<game::SettingRow> GraphicsMenu::rows() {
     for (int d : kDistances) distances.push_back(d == 100 ? "Default" : std::to_string(d) + "%");
     r[kCameraDistance] = {"Camera Distance", "How far the camera sits from your hunter\nout in the field: further back keeps big\nmonsters on screen. Towns keep their own.",
                           distances, index_of(kDistances, s.camera_distance)};
-    for (int m = 0; m < kModCount; ++m) {
-        const game::ModInfo& info = game::mod_info(static_cast<game::Mod>(m));
-        r[static_cast<size_t>(kModsFirst + m)] = {info.name, std::string(info.goal[0]) + "\n" + info.goal[1], kOffOn,
-                                                  game::mod_enabled(static_cast<game::Mod>(m)) ? 1 : 0};
+    for (size_t i = 0; i < mods.size(); ++i) {
+        const game::Mod mod = mods[i];
+        const game::ModInfo& info = game::mod_info(mod);
+        r[static_cast<size_t>(kModsFirst) + i] = {info.name, std::string(info.goal[0]) + "\n" + info.goal[1], kOffOn,
+                                                  game::mod_enabled(mod) ? 1 : 0};
+    }
+    if (loclac_rows()) {
+        const size_t at = static_cast<size_t>(kModsFirst) + mods.size();
+        r[at] = {"Loc Lac Time", "Loc Lac City's day and night. Hourly\nswaps them every real hour, as in Tri.\nShown the next time you enter the city.",
+                 kLocLacTimes, game::loclac_night_mode()};
+        r[at + 1] = {"Loc Lac Sandstorm", "The sandstorm over Loc Lac City, as in\nTri's Jhen Mohran event. Shown the next\ntime you enter the city.",
+                     kOffOn, game::loclac_sandstorm()};
     }
     return r;
 }
 
 void GraphicsMenu::change(int row, int value) {
-    if (row >= kModsFirst && row < kModsFirst + kModCount) {  // a mod: mods.ini, not config.ini
-        game::set_mod_enabled(static_cast<game::Mod>(row - kModsFirst), value != 0);
+    const std::vector<game::Mod>& mods = in_game_mods();
+    if (row >= kModsFirst && row < kModsFirst + static_cast<int>(mods.size())) {  // a mod: mods.ini, not config.ini
+        const game::Mod mod = mods[static_cast<size_t>(row - kModsFirst)];
+        game::set_mod_enabled(mod, value != 0);
         if (mods_saved_) mods_saved_();
-        std::printf("mods: %s %s\n", game::mod_info(static_cast<game::Mod>(row - kModsFirst)).key, value ? "on" : "off");
+        std::printf("mods: %s %s\n", game::mod_info(mod).key, value ? "on" : "off");
+        return;
+    }
+    if (const int ll = row - kModsFirst - static_cast<int>(mods.size()); ll >= 0 && ll < loclac_rows()) {
+        if (ll == 0) game::set_loclac_night_mode(value);
+        else game::set_loclac_sandstorm(value);
+        if (mods_saved_) mods_saved_();  // (mods.ini keeps the presets)
+        std::printf("mods: %s %d\n", ll == 0 ? "loclac_night_mode" : "loclac_sandstorm", value);
         return;
     }
     {

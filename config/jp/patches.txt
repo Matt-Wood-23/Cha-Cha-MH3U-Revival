@@ -1,0 +1,3 @@
+# Compiled Cemu patch sets for the JP v96 build (each loaded by recomp_emit from config/jp/patches/<file>).
+# Format: <name> <relative path>
+loclac patches/loclac.txt

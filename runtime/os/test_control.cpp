@@ -16,6 +16,10 @@
 //                              no menu is open, at most `max` times (default 20); decided each tick in here, so no
 //                              press lands on a menu that has just opened. Ends the line. Status `until`: presses made,
 //                              bit 31 set if it ran out without a menu (busy stays 1 while it runs).
+//   type <hex> | paste <hex>   into the open text entry (the swkbd, src/game/soft_keyboard.cpp): UTF-8 given as hex
+//                              (so spaces, tabs, ';' and newlines get through), as typed text / as a Ctrl+V of that
+//                              clipboard (input::test_text: the same code as the keys). Done when the line is taken.
+//   textkey enter | backspace | escape   the PC key in the open entry. Each text step logs the entry's text after it.
 //   shot                       dumps the next frame (build/frame_<n>.bmp under the working folder, as MH3U_DUMP_FRAME)
 //   quit                       ends the run as MH3U_EXIT_AFTER_FRAMES does (summary, caches saved)
 // Lines starting with '#' are skipped; a line with an unknown step is logged and skipped whole.
@@ -30,6 +34,8 @@
 //                 Yes / No prompts; not the Network Mode screens; input::menu_open)
 //   done <n>      lines taken so far       busy <n>   ticks until the presses taken so far have ended (0: idle)
 //   shot <n>      the frame number of the last shot's file (0: none yet)
+//   text 0|1      a text entry is open (not yet confirmed / cancelled)
+//   textlen <n> / textmax <n> / textrev <n>   its length and limit (UTF-16 units), its change count
 //   <key> 0x<v>   addresses game code published (core/test_probe.h), e.g. startmenu (the uIDStartMenu widget)
 // So a test sends a line and waits for done >= its line count and busy 0: the presses have happened.
 #include "test_control.h"
@@ -76,6 +82,20 @@ void (*g_dump)() = nullptr;
 std::string upper(std::string s) {
     for (char& c : s) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
     return s;
+}
+
+// "e38182" -> the bytes; false on an odd length or a non-hex digit
+bool from_hex(const std::string& hex, std::string& out) {
+    if (hex.size() % 2) return false;
+    out.clear();
+    for (size_t i = 0; i < hex.size(); i += 2) {
+        char* end = nullptr;
+        const std::string two = hex.substr(i, 2);
+        const unsigned long b = std::strtoul(two.c_str(), &end, 16);
+        if (end != two.c_str() + 2) return false;
+        out += static_cast<char>(b);
+    }
+    return true;
 }
 
 std::vector<std::string> split_words(const std::string& s) {
@@ -173,6 +193,14 @@ void run_line(const std::string& line, uint32_t now) {
             }
         } else if (cmd == "QUIT") {
             rt().exit_requested = true;
+        } else if (cmd == "TYPE" || cmd == "PASTE" || cmd == "TEXTKEY") {
+            std::string op = cmd == "TEXTKEY" ? (w.size() > 1 ? w[1] : "") : cmd, text;
+            for (char& c : op) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            if (cmd != "TEXTKEY" && (w.size() < 2 || !from_hex(w[1], text)))
+                std::printf("test control: '%s': %s <UTF-8 as hex>\n", line.c_str(), w[0].c_str());
+            else if (!input::test_text(op, text))
+                std::printf("test control: '%s': no text entry open (or unknown key)\n", line.c_str());
+            g_dirty = true;
         } else if (cmd == "UNTILMENU") {  // untilmenu <buttons> [max presses] [every n ticks]; ends the line
             LivePress p{0, 0, 0};
             if (w.size() < 2 || !add_names(upper(w[1]), p) || !p.buttons)
@@ -240,6 +268,9 @@ void write_status(uint32_t now) {
                  static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(gbase())), rt().frames.load(), now,
                  core::g_main_menu_opened.load() ? 1 : 0, input::menu_open() ? 1 : 0, g_done,
                  g_until.active ? 1u : (g_busy_until > now ? g_busy_until - now : 0), g_shot, g_until_result);
+    const input::TextEntry t = input::text_state();
+    std::fprintf(f, "text %d\ntextlen %zu\ntextmax %zu\ntextrev %u\n", t.active && !t.done && !t.cancelled ? 1 : 0,
+                 t.text.size(), input::text_max(), t.revision);
     core::for_each_probe([f](const std::string& k, uint32_t v) { std::fprintf(f, "%s 0x%x\n", k.c_str(), v); });
     std::fclose(f);
     std::error_code ec;

@@ -289,7 +289,7 @@ PPC_FUNC(full_msg) { piece(ctx, base, false); }
 }  // namespace
 
 void set_widescreen(float factor) {
-    g_k.store(std::clamp(std::isfinite(factor) ? factor : 1.0f, 1.0f, 3.0f));
+    g_k.store(std::clamp(std::isfinite(factor) ? factor : 1.0f, 1.0f, kMaxWide));
     if (k() != 1.0f) std::printf("widescreen: %.3f x 16:9 (HUD canvas %ld wide)\n", k(), std::lround(1920.0 * k()));
 }
 float widescreen() { return k(); }
@@ -297,10 +297,9 @@ void set_overlay(bool on) { g_overlay = on; }
 
 float aspect_factor(const std::string& setting, int width, int height) {
     if (setting == "21:9") return 64.0f / 27.0f / (16.0f / 9.0f);  // 2560x1080 (3440x1440 is 43:18, close)
-    if (setting == "32:9") return 2.0f;
     if (setting != "auto" || width <= 0 || height <= 0) return 1.0f;
     const float f = static_cast<float>(width) / static_cast<float>(height) / (16.0f / 9.0f);
-    return f < 1.01f ? 1.0f : std::min(f, 3.0f);
+    return f < 1.01f ? 1.0f : std::min(f, kMaxWide);  // a wider screen: the widest 21:9 picture, bars at the sides
 }
 
 void register_widescreen() {

@@ -1,0 +1,3 @@
+# Cemu patch sets compiled into Cha-Cha (name path-relative-to-config).
+# Generated with scripts/cemu_patch_asm.py; enabled at runtime via ppc::set_patch_enabled(name, on).
+loclac patches/loclac.txt

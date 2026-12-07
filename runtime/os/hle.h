@@ -90,6 +90,11 @@ void register_coreinit_thread(Runtime& r);  // after coreinit_base
 void register_input(Runtime& r);
 void register_coreinit_dynload(Runtime& r);
 void register_applets(Runtime& r);
+// The system error viewer (erreula) the game has up and no button decided yet (any thread): its error code (e.g. 1990115
+// = 199-0115, 0 for none), its own text (empty for a code alone) and button labels (empty: the default OK). Cha-Cha's
+// box (src/game/soft_keyboard.cpp) shows it; error_viewer_decide(0 / 1) presses its first / second button.
+bool error_viewer_showing(uint32_t& code, std::u16string& text, std::u16string& button1, std::u16string& button2);
+void error_viewer_decide(int button);
 void register_offline(Runtime& r);
 void register_online(Runtime& r);  // after register_dlc_server: MH3U Revival server when <data>/mh3u_server.txt names one
 void install_crash_report();     // stack overflow, divide, uncaught C++ exception, abort: code + backtrace

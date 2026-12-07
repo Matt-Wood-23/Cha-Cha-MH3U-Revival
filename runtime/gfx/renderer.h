@@ -22,6 +22,9 @@ namespace mh3u::gfx {
 
 struct VulkanContext;
 
+// gx2.cpp: set_exact_decal_bias (Loc Lac on), read by the renderer for each draw's polygon offset; any thread.
+bool exact_decal_bias();
+
 // GX2Surface fields (see gx2.cpp for offsets).
 struct GuestSurface {
     uint32_t dim = 1, width = 0, height = 0, depth = 1, mips = 1, format = 0, aa = 0, use = 0, image_size = 0, image = 0;

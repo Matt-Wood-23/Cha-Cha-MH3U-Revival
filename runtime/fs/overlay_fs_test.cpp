@@ -60,13 +60,90 @@ static uint64_t compare_tree(const OverlayFs& fs, const std::string& dir, const 
     return bytes;
 }
 
+static void test_gated_layer() {
+    stdfs::path tmp = stdfs::temp_directory_path() / "mh3u_fs_test_gated";
+    stdfs::remove_all(tmp);
+    stdfs::path base = tmp / "base";
+    stdfs::path update = tmp / "update";
+    stdfs::path mods = tmp / "mods";
+    stdfs::path loclac = tmp / "loclac";
+    stdfs::create_directories(base / "content/nativeCafe/arc/ID");
+    stdfs::create_directories(base / "content/nativeCafe/stage/m27");
+    stdfs::create_directories(update / "content/nativeCafe/arc/ID");
+    stdfs::create_directories(mods / "nativeCafe/arc/ID");
+    stdfs::create_directories(loclac / "nativeCafe/arc/ID");
+    stdfs::create_directories(loclac / "nativeCafe/stage/m27");
+    {
+        std::ofstream(base / "content/nativeCafe/arc/ID/ID_com_eng.arc", std::ios::binary) << "BASE";
+        std::ofstream(base / "content/nativeCafe/stage/m27/m27a00.arc", std::ios::binary) << "VANILLA_M27";
+        std::ofstream(update / "content/nativeCafe/arc/ID/ID_com_eng.arc", std::ios::binary) << "UPDATE";
+        std::ofstream(mods / "nativeCafe/arc/ID/ID_com_eng.arc", std::ios::binary) << "MODS";
+        std::ofstream(mods / "nativeCafe/mod_only.bin", std::ios::binary) << "MODONLY";
+        std::ofstream(loclac / "nativeCafe/arc/ID/ID_com_eng.arc", std::ios::binary) << "LOCLAC";
+        std::ofstream(loclac / "nativeCafe/stage/m27/m27a00.arc", std::ios::binary) << "LOCLAC_M27";
+        std::ofstream(loclac / "nativeCafe/stage/m27/m27s00.arc", std::ios::binary) << "LOCLAC_SAND";
+    }
+    bool loclac_on = false;
+    auto gate = gated_tree(host_tree(loclac), [&] { return loclac_on; });
+    OverlayFs vanilla = make_title_fs(host_tree(base), host_tree(update), {});
+    OverlayFs gfs = make_title_fs(host_tree(base), host_tree(update), {},
+                                  std::vector<std::shared_ptr<Tree>>{gate, host_tree(mods)});
+    OverlayFs no_mods = make_title_fs(host_tree(base), host_tree(update), {},
+                                      std::vector<std::shared_ptr<Tree>>{gate, nullptr});
+
+    auto read_str = [](const OverlayFs& ofs, const char* p) -> std::string {
+        auto f = ofs.open(p);
+        if (!f) return {};
+        std::string s(static_cast<size_t>(f->size()), '\0');
+        s.resize(f->read(0, s.data(), s.size()));
+        return s;
+    };
+
+    // OFF: Loc Lac layer answers nothing; mods/content or update/base serves identically to vanilla.
+    CHECK(read_str(gfs, "/vol/content/nativeCafe/arc/ID/ID_com_eng.arc") == "MODS");
+    CHECK(gfs.layer_of("/vol/content/nativeCafe/arc/ID/ID_com_eng.arc") == 1u);
+    CHECK(read_str(gfs, "/vol/content/nativeCafe/stage/m27/m27a00.arc") == "VANILLA_M27");
+    CHECK(!gfs.stat("/vol/content/nativeCafe/stage/m27/m27s00.arc"));
+    CHECK(read_str(gfs, "/vol/content/nativeCafe/mod_only.bin") == "MODONLY");
+    CHECK(read_str(no_mods, "/vol/content/nativeCafe/arc/ID/ID_com_eng.arc") ==
+          read_str(vanilla, "/vol/content/nativeCafe/arc/ID/ID_com_eng.arc"));
+    CHECK(read_str(no_mods, "/vol/content/nativeCafe/stage/m27/m27a00.arc") ==
+          read_str(vanilla, "/vol/content/nativeCafe/stage/m27/m27a00.arc"));
+    CHECK(no_mods.list("/vol/content/nativeCafe/stage/m27").size() == 1u);
+
+    // ON: Loc Lac shadows mods/content, update, and base; non-Loc-Lac files still fall through.
+    loclac_on = true;
+    CHECK(read_str(gfs, "/vol/content/nativeCafe/arc/ID/ID_com_eng.arc") == "LOCLAC");
+    CHECK(gfs.layer_of("/vol/content/nativeCafe/arc/ID/ID_com_eng.arc") == 0u);
+    CHECK(read_str(gfs, "/vol/content/nativeCafe/stage/m27/m27a00.arc") == "LOCLAC_M27");
+    CHECK(read_str(gfs, "/vol/content/nativeCafe/stage/m27/m27s00.arc") == "LOCLAC_SAND");
+    CHECK(read_str(gfs, "/vol/content/nativeCafe/mod_only.bin") == "MODONLY");
+    CHECK(read_str(no_mods, "/vol/content/nativeCafe/arc/ID/ID_com_eng.arc") == "LOCLAC");
+    bool saw_m27s = false;
+    for (const auto& e : gfs.list("/vol/content/nativeCafe/stage/m27"))
+        if (e.name == "m27s00.arc" && e.layer == 0u) saw_m27s = true;
+    CHECK(saw_m27s);
+
+    // Toggle back OFF: reverts immediately.
+    loclac_on = false;
+    CHECK(read_str(gfs, "/vol/content/nativeCafe/arc/ID/ID_com_eng.arc") == "MODS");
+    CHECK(read_str(gfs, "/vol/content/nativeCafe/stage/m27/m27a00.arc") == "VANILLA_M27");
+    CHECK(!gfs.stat("/vol/content/nativeCafe/stage/m27/m27s00.arc"));
+    stdfs::remove_all(tmp);
+}
+
 int main(int argc, char** argv) {
+    test_gated_layer();
+    if (argc > 1 && std::strcmp(argv[1], "--gated-only") == 0) {
+        std::printf(failures ? "%d failure(s)\n" : "gated_tree checks passed\n", failures);
+        return failures ? 1 : 0;
+    }
     stdfs::path repo = argc > 1 ? argv[1] : ".";
     stdfs::path base = repo / "extracted/0005000010118300_v0";
     stdfs::path update = repo / "extracted/0005000e10118300_v32";
     if (!stdfs::exists(base / "content") || !stdfs::exists(update / "content")) {
         std::printf("skipped: no extracted dump under %s\n", repo.string().c_str());
-        return 77;
+        return failures ? 1 : 77;
     }
     stdfs::path save = stdfs::temp_directory_path() / "mh3u_fs_test_save";
     stdfs::remove_all(save);

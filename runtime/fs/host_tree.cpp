@@ -135,6 +135,31 @@ private:
     stdfs::path root_;
 };
 
+class GatedTree final : public Tree {
+public:
+    GatedTree(std::shared_ptr<Tree> inner, std::function<bool()> enabled)
+        : inner_(std::move(inner)), enabled_(std::move(enabled)) {}
+
+    std::optional<NodeInfo> stat(const std::string& path) const override {
+        return active() ? inner_->stat(path) : std::nullopt;
+    }
+
+    std::vector<DirEntry> list(const std::string& dir) const override {
+        return active() ? inner_->list(dir) : std::vector<DirEntry>{};
+    }
+
+    std::unique_ptr<FileReader> open(const std::string& path) const override {
+        return active() ? inner_->open(path) : nullptr;
+    }
+
+    const stdfs::path* host_root() const override { return active() ? inner_->host_root() : nullptr; }
+
+private:
+    bool active() const { return inner_ && enabled_ && enabled_(); }
+    std::shared_ptr<Tree> inner_;
+    std::function<bool()> enabled_;
+};
+
 }  // namespace
 
 std::optional<std::vector<std::uint8_t>> Tree::read_all(const std::string& path) const {
@@ -146,6 +171,10 @@ std::optional<std::vector<std::uint8_t>> Tree::read_all(const std::string& path)
 }
 
 std::shared_ptr<Tree> host_tree(stdfs::path root) { return std::make_shared<HostTree>(std::move(root)); }
+
+std::shared_ptr<Tree> gated_tree(std::shared_ptr<Tree> inner, std::function<bool()> enabled) {
+    return std::make_shared<GatedTree>(std::move(inner), std::move(enabled));
+}
 
 stdfs::path utf8_path(const std::string& s) { return stdfs::path(std::u8string(s.begin(), s.end())); }
 

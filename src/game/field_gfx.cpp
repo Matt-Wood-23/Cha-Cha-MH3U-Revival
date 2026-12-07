@@ -157,9 +157,17 @@ bool options_input(ppc::Context& ctx, uint8_t* base, uint32_t pad) {
         } else if (dirs & gui::kLeft) step_value(ctx, base, -1);
         else if (dirs & gui::kRight) step_value(ctx, base, +1);
     } else if (n > 0) {
+        // left / right turn the page while no value is being changed (A first), as the game's own Options screen
+        // does; the cursor keeps its slot, or the last row of a shorter page (user 2026-12-06: Mods has two pages)
+        const int pages = (n + kSlots - 1) / kSlots;
+        const int turn = (pressed & gui::kRight) ? 1 : (pressed & gui::kLeft) ? -1 : 0;
         if (dirs & gui::kUp) g_cur = (g_cur + n - 1) % n, sound(ctx, base, kMoveSound);
         else if (dirs & gui::kDown) g_cur = (g_cur + 1) % n, sound(ctx, base, kMoveSound);
-        else if (pressed & gui::kDecide) g_edit = true, sound(ctx, base, kDecideSound);
+        else if (turn && pages > 1) {
+            const int to = (g_cur / kSlots + (turn > 0 ? 1 : pages - 1)) % pages;
+            g_cur = std::min(to * kSlots + g_cur % kSlots, n - 1);
+            sound(ctx, base, kTabSound);
+        } else if (pressed & gui::kDecide) g_edit = true, sound(ctx, base, kDecideSound);
     }
     // the pointer, as on the item pouch (HoverWalk): moving onto a row selects it; a click on the selected row's
     // value box steps it (left half back, right half on), elsewhere on it is A; a click on another row selects it

@@ -68,6 +68,9 @@ struct GameImage {
     OverlayFs make_fs(const std::filesystem::path& save_dir, std::shared_ptr<Tree> content_mods = nullptr) const {
         return make_title_fs(base.tree, update.tree, save_dir, std::move(content_mods));
     }
+    OverlayFs make_fs(const std::filesystem::path& save_dir, std::vector<std::shared_ptr<Tree>> content_layers) const {
+        return make_title_fs(base.tree, update.tree, save_dir, std::move(content_layers));
+    }
 };
 
 // Picks MH3U's base title and its newest update from all sources and reads the RPX. Fails with a message meant

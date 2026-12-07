@@ -62,7 +62,7 @@ else()
   set(MH3U_RECOMP_ARGS)
 endif()
 set(MH3U_RECOMP_FILES 64)
-set(game_sources ${MH3U_RECOMP_OUT}/stubs.cpp ${MH3U_RECOMP_OUT}/imports.cpp ${MH3U_RECOMP_OUT}/function_table.cpp)
+set(game_sources ${MH3U_RECOMP_OUT}/stubs.cpp ${MH3U_RECOMP_OUT}/imports.cpp ${MH3U_RECOMP_OUT}/patches.cpp ${MH3U_RECOMP_OUT}/function_table.cpp)
 math(EXPR last "${MH3U_RECOMP_FILES} - 1")
 foreach(i RANGE ${last})
   string(LENGTH "${i}" len)
@@ -82,10 +82,16 @@ if(CMAKE_CROSSCOMPILING)
     endif()
   endforeach()
 else()
+  set(recomp_patch_deps)
+  if(EXISTS "${MH3U_RECOMP_CONFIG}/patches.txt")
+    list(APPEND recomp_patch_deps ${MH3U_RECOMP_CONFIG}/patches.txt)
+    file(GLOB recomp_patch_files "${MH3U_RECOMP_CONFIG}/patches/*.txt")
+    list(APPEND recomp_patch_deps ${recomp_patch_files})
+  endif()
   add_custom_command(
     OUTPUT ${game_sources} ${MH3U_RECOMP_OUT}/functions.h
     COMMAND recomp_emit ${MH3U_REPO_ROOT} ${MH3U_RECOMP_OUT} ${MH3U_RECOMP_FILES} ${MH3U_RECOMP_ARGS}
-    DEPENDS recomp_emit ${MH3U_RECOMP_CONFIG}/functions.csv ${MH3U_RECOMP_CONFIG}/switches.csv ${MH3U_RECOMP_CONFIG}/overrides.txt ${MH3U_RECOMP_CONFIG}/hooks.txt
+    DEPENDS recomp_emit ${MH3U_RECOMP_CONFIG}/functions.csv ${MH3U_RECOMP_CONFIG}/switches.csv ${MH3U_RECOMP_CONFIG}/overrides.txt ${MH3U_RECOMP_CONFIG}/hooks.txt ${recomp_patch_deps}
     COMMENT "Recompiling the game into ${MH3U_RECOMP_OUT}")
 endif()
 add_library(mh3u_recomp_game STATIC ${game_sources})

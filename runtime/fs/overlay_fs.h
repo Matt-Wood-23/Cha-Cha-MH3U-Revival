@@ -55,8 +55,10 @@ private:
 };
 
 // Standard layout for MH3U: /vol/content and /vol/code layered update-over-base (update may be null when the dump
-// has the update already merged), /vol/save writable at save_dir. content_mods (may be null) is a tree laid over
-// /vol/content above both: replacement game files (a Cemu graphic pack's content/ folder, e.g. Loc Lac's arcs).
+// has the update already merged), /vol/save writable at save_dir. content_layers (highest priority first; null entries
+// ignored) are laid over /vol/content above both: replacement game files (e.g. gated mod content above mods/content).
+OverlayFs make_title_fs(std::shared_ptr<Tree> base_title, std::shared_ptr<Tree> update_title,
+                        const std::filesystem::path& save_dir, std::vector<std::shared_ptr<Tree>> content_layers);
 OverlayFs make_title_fs(std::shared_ptr<Tree> base_title, std::shared_ptr<Tree> update_title,
                         const std::filesystem::path& save_dir, std::shared_ptr<Tree> content_mods = nullptr);
 

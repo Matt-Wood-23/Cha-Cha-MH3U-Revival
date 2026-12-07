@@ -42,6 +42,7 @@ constexpr uint32_t kSoundBack = 0xE;  // FUN_020BFD88 id, as the DLC Menu plays 
 constexpr uint32_t kGroup = 0x95;                          // GUI\font\dlc\DLC
 constexpr uint32_t kFirstModQuest = 20990;                 // the Mods list's rows are "quests" 20990...: the
 constexpr uint32_t kTextureDump = kFirstModQuest + static_cast<uint32_t>(Mod::Count);  // switches, then Texture Dump
+constexpr uint32_t kModRows = static_cast<uint32_t>(Mod::Count) + 1;  // the Mods list's rows: the switches + Texture Dump
 constexpr uint32_t kListLoad = 0x29, kCancelling = 0x35;                       // the list (re)made from its file
 constexpr uint32_t kSlots = 0xCB9C;                        // aDLContents: the save's quest slots in memory
 // the list's detail panel (FUN_02710998): its page DAT_1030C150 (0-2 of DAT_1030C14C = 3; the list's case 0x2A of
@@ -131,7 +132,7 @@ void set_section(ppc::Context& ctx, uint8_t* base, DlcSection s) {
 void set_ticks(uint8_t* base) {
     const uint32_t rows = ppc::ld32(base, kRows);
     const uint32_t n = ppc::ld32(base, kRowCount);
-    for (uint32_t i = 0; rows && i < n && i < 8; ++i) {
+    for (uint32_t i = 0; rows && i < n && i < kModRows; ++i) {
         const uint32_t row = rows + i * kRowSize;
         const uint32_t m = ppc::ld32(base, row + kRowQuest) - kFirstModQuest;
         if (m >= static_cast<uint32_t>(Mod::Count)) continue;
@@ -164,7 +165,7 @@ void lend_row(uint8_t* base) {
     g_lent_id = ppc::ld32(base, rows + kRowQuest);
     g_lent_flags = ppc::ld32(base, rows + kRowFlags);
     const uint32_t n = ppc::ld32(base, kRowCount);
-    for (uint32_t i = 0; i < n && i < 8; ++i)  // only that one ticked
+    for (uint32_t i = 0; i < n && i < kModRows; ++i)  // only that one ticked
         ppc::st32(base, rows + i * kRowSize + kRowFlags, ppc::ld32(base, rows + i * kRowSize + kRowFlags) & ~kTicked);
     ppc::st32(base, rows + kRowQuest, kTextureDump);
     ppc::st32(base, rows + kRowFlags, (g_lent_flags & ~1u) | kTicked);  // not "downloaded already"
@@ -183,7 +184,7 @@ void give_back_row(uint8_t* base) {
 bool ticks_changed(uint8_t* base) {
     const uint32_t rows = ppc::ld32(base, kRows);
     const uint32_t n = ppc::ld32(base, kRowCount);
-    for (uint32_t i = 0; rows && i < n && i < 8; ++i) {
+    for (uint32_t i = 0; rows && i < n && i < kModRows; ++i) {
         const uint32_t row = rows + i * kRowSize;
         const uint32_t m = ppc::ld32(base, row + kRowQuest) - kFirstModQuest;
         if (m < static_cast<uint32_t>(Mod::Count) && ((ppc::ld32(base, row + kRowFlags) & kTicked) != 0) != mod_enabled(static_cast<Mod>(m)))
@@ -195,7 +196,7 @@ bool ticks_changed(uint8_t* base) {
 void save_ticks(uint8_t* base) {
     const uint32_t rows = ppc::ld32(base, kRows);
     const uint32_t n = ppc::ld32(base, kRowCount);
-    for (uint32_t i = 0; rows && i < n && i < 8; ++i) {
+    for (uint32_t i = 0; rows && i < n && i < kModRows; ++i) {
         const uint32_t row = rows + i * kRowSize;
         const uint32_t m = ppc::ld32(base, row + kRowQuest) - kFirstModQuest;
         if (m < static_cast<uint32_t>(Mod::Count))
@@ -203,7 +204,7 @@ void save_ticks(uint8_t* base) {
     }
     // what the rows show now: Status (field 9, +0x158) and the HP numbers (fields 10-12, +0x198 / +0x1A0 / +0x19C)
     const bool scaled = mod_enabled(Mod::QuestScaling);
-    for (uint32_t i = 0; rows && i < n && i < 8; ++i) {
+    for (uint32_t i = 0; rows && i < n && i < kModRows; ++i) {
         const uint32_t row = rows + i * kRowSize;
         const uint32_t m = ppc::ld32(base, row + kRowQuest) - kFirstModQuest;
         if (m >= static_cast<uint32_t>(Mod::Count)) continue;

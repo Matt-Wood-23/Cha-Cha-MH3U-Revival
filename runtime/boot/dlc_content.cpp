@@ -3,14 +3,17 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <ctime>
 #include <fstream>
 #include <sstream>
+#include <string_view>
 #include <utility>
 
 #include "dlc_menu.h"
 #include "inflate.h"
+#include "loclac.h"
 #include "overlay_fs.h"
 #include "mods.h"
 
@@ -205,6 +208,21 @@ os::DlcResponse text(const std::string& s) {
 
 bool starts(const std::string& s, const char* p) { return s.rfind(p, 0) == 0; }
 
+std::string_view trim_ascii(std::string_view s) {
+    while (!s.empty() && (s.front() == ' ' || s.front() == '\t' || s.front() == '\r' || s.front() == '\n')) s.remove_prefix(1);
+    while (!s.empty() && (s.back() == ' ' || s.back() == '\t' || s.back() == '\r' || s.back() == '\n')) s.remove_suffix(1);
+    return s;
+}
+
+bool parse_int_val(std::string_view s, int& out) {
+    const std::string tmp(s);
+    char* end = nullptr;
+    const long v = std::strtol(tmp.c_str(), &end, 10);
+    if (end == tmp.c_str()) return false;
+    out = static_cast<int>(v);
+    return true;
+}
+
 }  // namespace
 
 DlcContent::DlcContent(stdfs::path data, const fs::OverlayFs* vfs) : data_(std::move(data)), vfs_(vfs) {
@@ -221,11 +239,23 @@ void DlcContent::set_texture_dump(std::function<void()> start, std::function<dou
 void DlcContent::load_mods() {
     std::ifstream in(data_ / "mods" / "mods.ini");
     for (std::string l; std::getline(in, l);) {
-        const size_t eq = l.find('=');
-        if (eq == std::string::npos) continue;
+        const std::string_view line = trim_ascii(l);
+        if (line.empty() || line[0] == '#') continue;
+        const size_t eq = line.find('=');
+        if (eq == std::string_view::npos) continue;
+        const std::string_view key = trim_ascii(line.substr(0, eq));
+        const std::string_view val = trim_ascii(line.substr(eq + 1));
+        if (key == "loclac_night_mode") {
+            if (int v = 0; parse_int_val(val, v)) game::set_loclac_night_mode(v);
+            continue;
+        }
+        if (key == "loclac_sandstorm") {
+            if (int v = 0; parse_int_val(val, v)) game::set_loclac_sandstorm(v);
+            continue;
+        }
         for (int m = 0; m < static_cast<int>(game::Mod::Count); ++m)
-            if (l.substr(0, eq) == game::mod_info(static_cast<game::Mod>(m)).key)
-                game::set_mod_enabled(static_cast<game::Mod>(m), l.substr(eq + 1, 1) != "0");
+            if (key == game::mod_info(static_cast<game::Mod>(m)).key)
+                game::set_mod_enabled(static_cast<game::Mod>(m), !val.empty() && val[0] != '0');
     }
 }
 
@@ -234,6 +264,9 @@ void DlcContent::save_mods() const {
     out << "# Cha-Cha mods (main menu > DLC > Mods): 1 on, 0 off\n";
     for (int m = 0; m < static_cast<int>(game::Mod::Count); ++m)
         out << game::mod_info(static_cast<game::Mod>(m)).key << "=" << (game::mod_enabled(static_cast<game::Mod>(m)) ? 1 : 0) << "\n";
+    out << "# Loc Lac presets: loclac_night_mode (0 hourly, 1 half-hourly, 2 day, 3 night), loclac_sandstorm (0 off, 1 on)\n";
+    out << "loclac_night_mode=" << game::loclac_night_mode() << "\n";
+    out << "loclac_sandstorm=" << game::loclac_sandstorm() << "\n";
 }
 
 std::vector<quests::Quest> DlcContent::scan(bool official) const {
@@ -288,7 +321,10 @@ std::string DlcContent::quest_list(bool challenge, const std::string& lang) {
             Row r;
             r.id = kFirstModQuest + static_cast<uint32_t>(m);
             r.title = game::tr(info.name);
-            r.goal = {field(game::tr(info.goal[0])), field(game::tr(info.goal[1]))};
+            // a mod whose files are missing (Loc Lac without its content) says so, and where they go
+            const bool missing = game::mod_files_missing(static_cast<game::Mod>(m)) && info.missing_summary;
+            const char* const* goal = missing ? info.missing_goal : info.goal;
+            r.goal = {field(game::tr(goal[0])), field(game::tr(goal[1]))};
             r.locale = game::tr(game::mod_enabled(static_cast<game::Mod>(m)) ? "On" : "Off");
             // the page's three numbers (relabelled Solo / Duo / Trio HP, game/dlc_menu.cpp): monster HP for 1-3 hunters
             const bool scaled = game::mod_enabled(game::Mod::QuestScaling);
@@ -296,7 +332,7 @@ std::string DlcContent::quest_list(bool challenge, const std::string& lang) {
             r.reward = scaled ? "80" : "100";
             r.fee = scaled ? "90" : "100";
             r.client = "Cha-Cha";
-            r.summary = lines(game::tr(info.summary), 7);
+            r.summary = lines(game::tr(missing ? info.missing_summary : info.summary), 7);
             out += row_line(r);
         }
         return out;

@@ -141,8 +141,25 @@ not an emulator, and there is no emulator code in it.
 | **Instant Carve** | One carving motion takes every carve a monster has left, on land and under water; each carve still rolls its own reward. | Off |
 | **Auto Delivery** | Delivery goals are handed in as soon as your pouch holds enough (eggs and other carried items still go to camp). | Off |
 | **Key Quest Markers** | A star on key and urgent quests: gold while you still need them, grey once cleared. | Off |
+| **Loc Lac City** | Port Tanzia becomes Loc Lac City from Monster Hunter Tri. Its files are a separate download, [see below](#loc-lac-city). | Off |
 
-Switch them in the main menu's **DLC → Mods** or in the in-game menu's **CFG → Mods**, also on a quest.
+Switch them in the main menu's **DLC → Mods** or in the in-game menu's **CFG → Mods**, also on a quest. Loc Lac City
+is the exception: it is switched in **DLC → Mods** only, before you enter Port Tanzia.
+
+### Loc Lac City
+
+[Loc Lac City](https://github.com/Matt-Wood-23/mh3u-loc-lac) puts the city from Monster Hunter Tri in place of Port
+Tanzia. Cha-Cha uses the same download as the Cemu pack:
+
+1. Download `LocLacCity_<version>.zip` from the [Loc Lac City releases](https://github.com/Matt-Wood-23/mh3u-loc-lac/releases).
+2. Extract it into the `mods` folder in your [data folder](#getting-started) (where `mods.ini` is), so that
+   `mods/MH3U_LocLac/content` exists.
+3. Restart Cha-Cha, open **DLC → Mods** in the main menu and tick **Loc Lac City**.
+
+The time of day (Hourly as in Tri, Half-hourly, Always Day, Always Night) and the sandstorm are set on the
+in-game menu's **CFG → Mods** page and show the next time you enter the city. Without its files the row says they
+are missing and Loc Lac stays off. In a room, everyone should have it on: players
+without it see the others in odd places in town (quests are fine).
 
 ### Made for PC
 
@@ -165,7 +182,10 @@ Switch them in the main menu's **DLC → Mods** or in the in-game menu's **CFG �
   it, from the main and in-game menus to the item box, shops, Smithy, Quest Counter, Canteen, house, Farm, Ferry,
   Argosy, Fishmongress, Supply Box and their prompts.
 - **An on-screen keyboard in the game's style** whenever the game asks for text, for the controller or the mouse; the
-  PC keyboard types too.
+  PC keyboard types too, and Ctrl+V pastes. In chat, its **R** key copies the newest chat line to the clipboard (press
+  again for the line before), for a translator.
+- **The system's error messages** (e.g. a chat line the game refuses for having 6 or more digits) show in a box; A
+  closes it and the game goes on.
 - **F3** cycles the GamePad screen (hidden, picture-in-picture, GamePad only); **F11** switches between fullscreen
   and a window and frees the mouse.
 
@@ -179,7 +199,7 @@ You don't have to go back to the title screen to change anything:
 
 | Row | What you change |
 |---|---|
-| **Display Settings** | Display Mode (windowed, borderless, fullscreen), Window Size, Internal Resolution, Scaling (smooth or sharp), Aspect Ratio (16:9, Fit Screen, 21:9, 32:9), Frame Rate Limit, VSync |
+| **Display Settings** | Display Mode (windowed, borderless, fullscreen), Window Size, Internal Resolution, Scaling (smooth or sharp), Aspect Ratio (16:9, Fit Screen up to 21:9, 21:9), Frame Rate Limit, VSync |
 | **Graphics Settings** | Look (Original or Tri), Bloom, Depth of Field, Ambient Occlusion, Global Illumination, Reflections, Vignette |
 | **Camera Settings** | Modern Camera (on / off), Camera Distance (the game's own up to 200 %) |
 | **Mods** | Quest Scaling, Auto Carve, Texture Packs, Instant Gathering, Instant Carve, Auto Delivery, Key Quest Markers |

@@ -131,7 +131,7 @@ std::vector<DirEntry> OverlayFs::list(std::string_view guest_dir) const {
 }
 
 OverlayFs make_title_fs(std::shared_ptr<Tree> base_title, std::shared_ptr<Tree> update_title,
-                        const std::filesystem::path& save_dir, std::shared_ptr<Tree> content_mods) {
+                        const std::filesystem::path& save_dir, std::vector<std::shared_ptr<Tree>> content_layers) {
     // a title's subfolders as trees of their own: "content" inside a title tree
     struct Sub final : Tree {
         std::shared_ptr<Tree> t;
@@ -149,10 +149,18 @@ OverlayFs make_title_fs(std::shared_ptr<Tree> base_title, std::shared_ptr<Tree> 
         return s;
     };
     OverlayFs fs;
-    fs.mount("/vol/content", {std::move(content_mods), sub(update_title, "content"), sub(base_title, "content")});
+    content_layers.push_back(sub(update_title, "content"));
+    content_layers.push_back(sub(base_title, "content"));
+    fs.mount("/vol/content", std::move(content_layers));
     fs.mount("/vol/code", {sub(update_title, "code"), sub(base_title, "code")});
     fs.mount_writable("/vol/save", save_dir);
     return fs;
+}
+
+OverlayFs make_title_fs(std::shared_ptr<Tree> base_title, std::shared_ptr<Tree> update_title,
+                        const std::filesystem::path& save_dir, std::shared_ptr<Tree> content_mods) {
+    return make_title_fs(std::move(base_title), std::move(update_title), save_dir,
+                         std::vector<std::shared_ptr<Tree>>{std::move(content_mods)});
 }
 
 }  // namespace mh3u::fs

@@ -1,4 +1,5 @@
 // HLE import registry: name -> host implementation, and guest code address -> host implementation.
+#include "patch_set.h"
 #include "ppc_context.h"
 
 #include <map>
@@ -69,5 +70,35 @@ GuestFunction* hook_slot(uint32_t insn_addr) {
 }
 
 void set_hook(uint32_t insn_addr, GuestFunction fn) { *hook_slot(insn_addr) = fn; }
+
+std::atomic<bool>* patch_enabled_slot(const char* patch_name) {
+    static std::mutex m;
+    static std::map<std::string, std::atomic<bool>> slots;
+    std::lock_guard g(m);
+    return &slots[patch_name];
+}
+
+void set_patch_enabled(const char* patch_name, bool on) {
+    patch_enabled_slot(patch_name)->store(on, std::memory_order_release);
+}
+
+bool patch_enabled(const char* patch_name) {
+    return patch_enabled_slot(patch_name)->load(std::memory_order_acquire);
+}
+
+std::atomic<uint32_t>* patch_preset_slot(const char* patch_name, const char* preset_name) {
+    static std::mutex m;
+    static std::map<std::pair<std::string, std::string>, std::atomic<uint32_t>> slots;
+    std::lock_guard g(m);
+    return &slots[{patch_name, preset_name}];
+}
+
+void set_patch_preset(const char* patch_name, const char* preset_name, uint32_t value) {
+    patch_preset_slot(patch_name, preset_name)->store(value, std::memory_order_release);
+}
+
+uint32_t patch_preset(const char* patch_name, const char* preset_name) {
+    return patch_preset_slot(patch_name, preset_name)->load(std::memory_order_acquire);
+}
 
 }  // namespace mh3u::ppc

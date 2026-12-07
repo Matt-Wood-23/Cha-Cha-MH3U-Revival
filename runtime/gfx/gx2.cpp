@@ -1213,6 +1213,10 @@ void set_texture_packs(bool on) {
     if (g_renderer) g_renderer->set_texture_packs(on);
 }
 
+std::atomic<bool> g_exact_decal_bias{false};  // set_exact_decal_bias
+void set_exact_decal_bias(bool on) { g_exact_decal_bias.store(on, std::memory_order_relaxed); }
+bool exact_decal_bias() { return g_exact_decal_bias.load(std::memory_order_relaxed); }
+
 void set_texture_dump(bool on) {
     if (g_renderer) g_renderer->set_texture_dump(on);
 }

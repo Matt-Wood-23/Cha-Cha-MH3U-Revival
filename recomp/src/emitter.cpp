@@ -112,7 +112,17 @@ bool emit_insn(const Insn& in, uint32_t pc, Ctx& cx, std::string& out) {
 
     switch (in.op) {
         // ---- integer arithmetic
-        case Op::addi: o << R(d) << " = " << RA0(a) << " + " << imm32(in.imm) << ";"; break;
+        case Op::addi:
+            if (cx.env->preset_imm) {
+                auto [pn, pr] = cx.env->preset_imm(pc);
+                if (!pn.empty()) {
+                    o << "static const std::atomic<uint32_t>* const _pv = ppc::patch_preset_slot(\"" << pn << "\", \""
+                      << pr << "\"); " << R(d) << " = " << RA0(a) << " + _pv->load(std::memory_order_relaxed);";
+                    break;
+                }
+            }
+            o << R(d) << " = " << RA0(a) << " + " << imm32(in.imm) << ";";
+            break;
         case Op::addis: o << R(d) << " = " << RA0(a) << " + " << imm32(in.imm << 16) << ";"; break;
         case Op::addic: case Op::addic_rc: carry_add(R(a), imm32(in.imm), "0"); break;
         case Op::subfic: carry_add("(uint32_t)~" + R(a), imm32(in.imm), "1"); break;
@@ -139,8 +149,30 @@ bool emit_insn(const Insn& in, uint32_t pc, Ctx& cx, std::string& out) {
         // ---- compare
         case Op::cmp: o << "ppc::cr_set_s(ctx.cr[" << +in.crf << "], " << S(a) << ", " << S(b) << ", ctx.xer_so);"; break;
         case Op::cmpl: o << "ppc::cr_set_u(ctx.cr[" << +in.crf << "], " << R(a) << ", " << R(b) << ", ctx.xer_so);"; break;
-        case Op::cmpi: o << "ppc::cr_set_s(ctx.cr[" << +in.crf << "], " << S(a) << ", " << in.imm << ", ctx.xer_so);"; break;
-        case Op::cmpli: o << "ppc::cr_set_u(ctx.cr[" << +in.crf << "], " << R(a) << ", " << imm32(in.imm) << ", ctx.xer_so);"; break;
+        case Op::cmpi:
+            if (cx.env->preset_imm) {
+                auto [pn, pr] = cx.env->preset_imm(pc);
+                if (!pn.empty()) {
+                    o << "static const std::atomic<uint32_t>* const _pv = ppc::patch_preset_slot(\"" << pn << "\", \""
+                      << pr << "\"); ppc::cr_set_s(ctx.cr[" << +in.crf << "], " << S(a)
+                      << ", (int32_t)_pv->load(std::memory_order_relaxed), ctx.xer_so);";
+                    break;
+                }
+            }
+            o << "ppc::cr_set_s(ctx.cr[" << +in.crf << "], " << S(a) << ", " << in.imm << ", ctx.xer_so);";
+            break;
+        case Op::cmpli:
+            if (cx.env->preset_imm) {
+                auto [pn, pr] = cx.env->preset_imm(pc);
+                if (!pn.empty()) {
+                    o << "static const std::atomic<uint32_t>* const _pv = ppc::patch_preset_slot(\"" << pn << "\", \""
+                      << pr << "\"); ppc::cr_set_u(ctx.cr[" << +in.crf << "], " << R(a)
+                      << ", _pv->load(std::memory_order_relaxed), ctx.xer_so);";
+                    break;
+                }
+            }
+            o << "ppc::cr_set_u(ctx.cr[" << +in.crf << "], " << R(a) << ", " << imm32(in.imm) << ", ctx.xer_so);";
+            break;
         // ---- logical (dest rA, source rS = d)
         case Op::and_: o << R(a) << " = " << R(d) << " & " << R(b) << ";"; break;
         case Op::andc: o << R(a) << " = " << R(d) << " & ~" << R(b) << ";"; break;
@@ -152,7 +184,17 @@ bool emit_insn(const Insn& in, uint32_t pc, Ctx& cx, std::string& out) {
         case Op::eqv: o << R(a) << " = ~(" << R(d) << " ^ " << R(b) << ");"; break;
         case Op::andi_rc: o << R(a) << " = " << R(d) << " & " << imm32(in.imm) << ";"; break;
         case Op::andis_rc: o << R(a) << " = " << R(d) << " & " << imm32(in.imm << 16) << ";"; break;
-        case Op::ori: o << R(a) << " = " << R(d) << " | " << imm32(in.imm) << ";"; break;
+        case Op::ori:
+            if (cx.env->preset_imm) {
+                auto [pn, pr] = cx.env->preset_imm(pc);
+                if (!pn.empty()) {
+                    o << "static const std::atomic<uint32_t>* const _pv = ppc::patch_preset_slot(\"" << pn << "\", \""
+                      << pr << "\"); " << R(a) << " = " << R(d) << " | _pv->load(std::memory_order_relaxed);";
+                    break;
+                }
+            }
+            o << R(a) << " = " << R(d) << " | " << imm32(in.imm) << ";";
+            break;
         case Op::oris: o << R(a) << " = " << R(d) << " | " << imm32(in.imm << 16) << ";"; break;
         case Op::xori: o << R(a) << " = " << R(d) << " ^ " << imm32(in.imm) << ";"; break;
         case Op::xoris: o << R(a) << " = " << R(d) << " ^ " << imm32(in.imm << 16) << ";"; break;
@@ -497,7 +539,7 @@ EmitResult emit_function(uint32_t entry, const std::vector<CodeRange>& ranges_in
     o << "// " << hex32(entry) << (comment.empty() ? "" : " " + comment);
     if (ranges.size() > 1) o << " (" << ranges.size() << " ranges)";
     o << "\n";
-    o << "PPC_FUNC(" << function_name(entry) << ") {\n";
+    o << "PPC_FUNC(" << (env.fn_symbol.empty() ? function_name(entry) : env.fn_symbol) << ") {\n";
     if (!entry_first) o << "    goto " << label(entry) << ";\n";
     for (const Item& it : items) {
         std::string stmt;

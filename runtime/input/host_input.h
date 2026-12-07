@@ -146,5 +146,12 @@ void set_text(const std::u16string& text);
 void set_text_area(float x, float y, float w, float h, float caret);
 void finish_text(bool confirm);
 size_t text_max();  // the game's length limit (0 = none)
+// Automated tests (MH3U_CONTROL type / paste / textkey, runtime/os/test_control.cpp): `op` = "type" (as typed text),
+// "paste" (as Ctrl+V with `utf8_text` on the clipboard), "backspace", "enter" or "escape", through the same code as
+// the keys. Logs the entry's text after it. False if no entry is open or `op` is unknown.
+bool test_text(const std::string& op, const std::string& utf8_text);
+// Any thread: puts text on the PC's clipboard (on the main thread, at the next update). Without a window (headless
+// tests) it is only logged.
+void set_clipboard(const std::string& utf8_text);
 
 }  // namespace mh3u::input

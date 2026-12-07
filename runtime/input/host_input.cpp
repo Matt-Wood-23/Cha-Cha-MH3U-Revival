@@ -1,4 +1,5 @@
 #include "host_input.h"
+#include "text_paste.h"
 
 #include <SDL3/SDL.h>
 
@@ -132,6 +133,9 @@ bool g_rumble_pending = false;
 TextEntry g_text;
 size_t g_text_max = 0;
 bool g_text_start = false, g_text_stop = false, g_title_dirty = false;
+bool g_ime_editing = false, g_ime_candidates = false;  // IME composition / candidate window open
+bool g_clip_pending = false;  // set_clipboard: text for the clipboard, set on the main thread (update)
+std::string g_clip_text;
 struct TextArea {
     float x = 0, y = 0, w = 0, h = 0, caret = 0;  // TV pixels (set_text_area)
 };
@@ -166,7 +170,10 @@ std::string utf8(const std::u16string& s) {
     return out;
 }
 
-// UTF-8 -> UTF-16 (characters outside the BMP are dropped: the game's fonts have none)
+// UTF-8 -> UTF-16 for typed text (characters outside the BMP are dropped: the game's fonts have none). < and > are
+// dropped too, as the on-screen keyboard and paste leave them out: the text field is drawn through the game's message
+// markup, and a < with no > after it crashed the game (cGUIMessageAnalyzer scans for the > past the end of the
+// text, a read fault in sub_02AED970 on the JP game, 2026-12-06).
 std::u16string utf16(const char* s) {
     std::u16string out;
     for (const auto* p = reinterpret_cast<const unsigned char*>(s); *p;) {
@@ -174,7 +181,7 @@ std::u16string utf16(const char* s) {
         int extra = u >= 0xF0 ? 3 : u >= 0xE0 ? 2 : u >= 0xC0 ? 1 : 0;
         if (extra) u &= 0x3F >> extra;
         for (; extra && (*p & 0xC0) == 0x80; --extra) u = (u << 6) | (*p++ & 0x3F);
-        if (u < 0x10000 && u >= 0x20) out += static_cast<char16_t>(u);
+        if (u < 0x10000 && u >= 0x20 && u != '<' && u != '>') out += static_cast<char16_t>(u);
     }
     return out;
 }
@@ -184,6 +191,31 @@ void text_changed() {
     ++g_text.revision;
     g_title_dirty = true;
 }
+
+// With g_m held and an entry open: typed text (SDL_EVENT_TEXT_INPUT, or a test's "type") appended up to the limit.
+void type_locked(const char* s) {
+    for (char16_t c : utf16(s))
+        if (!g_text_max || g_text.text.size() < g_text_max) g_text.text += c;
+    text_changed();
+}
+
+// With g_m held and an entry open: a paste of `clip` (Ctrl+V / Shift+Insert, or a test's "paste"), cleaned and cut to
+// the room left (text_paste.h).
+void paste_locked(const char* clip) {
+    constexpr bool kJp =
+#if MH3U_JP
+        true;
+#else
+        false;
+#endif
+    const std::u16string add = clean_paste_text(clip, g_text.text.size(), g_text_max, kJp);
+    if (!add.empty()) {
+        g_text.text += add;
+        text_changed();
+    }
+}
+
+bool text_open_locked() { return g_text.active && !g_text.done && !g_text.cancelled; }
 
 void set_defaults(Config& c) {
     const auto bind = [&](int src, const char* target) {
@@ -510,15 +542,41 @@ void set_title_status(const std::string& status) {
 
 void handle_event(const void* ev) {
     const SDL_Event& e = *static_cast<const SDL_Event*>(ev);
-    std::lock_guard g(g_m);
-    if (g_text.active && !g_text.done && !g_text.cancelled) {
+    std::unique_lock g(g_m);
+    if (e.type == SDL_EVENT_TEXT_EDITING) {
+        g_ime_editing = e.edit.text && e.edit.text[0] != '\0';
+        if (!g_ime_editing) g_ime_candidates = false;
+        return;
+    }
+    if (e.type == SDL_EVENT_TEXT_EDITING_CANDIDATES) {
+        g_ime_candidates = e.edit_candidates.num_candidates > 0;
+        return;
+    }
+    if (text_open_locked()) {
         if (e.type == SDL_EVENT_TEXT_INPUT) {
-            for (char16_t c : utf16(e.text.text))
-                if (!g_text_max || g_text.text.size() < g_text_max) g_text.text += c;
-            text_changed();
+            type_locked(e.text.text);
             return;
         }
         if (e.type == SDL_EVENT_KEY_DOWN) {
+            const SDL_Keymod mods = e.key.mod;
+            const bool ctrl_v = e.key.key == SDLK_V && (mods & SDL_KMOD_CTRL) &&
+                                !(mods & (SDL_KMOD_ALT | SDL_KMOD_GUI | SDL_KMOD_SHIFT | SDL_KMOD_MODE));
+            const bool shift_ins = (e.key.key == SDLK_INSERT || e.key.scancode == SDL_SCANCODE_INSERT) &&
+                                   (mods & SDL_KMOD_SHIFT) &&
+                                   !(mods & (SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_GUI | SDL_KMOD_MODE));
+            if ((ctrl_v || shift_ins) && !e.key.repeat) {
+                // Skip paste while an IME composition is active so uncommitted text isn't scrambled.
+                if (!g_ime_editing && !g_ime_candidates) {
+                    g.unlock();
+                    char* clip = SDL_GetClipboardText();
+                    g.lock();
+                    if (clip) {
+                        if (text_open_locked() && !g_ime_editing && !g_ime_candidates) paste_locked(clip);
+                        SDL_free(clip);
+                    }
+                }
+                return;
+            }
             if (e.key.scancode == SDL_SCANCODE_BACKSPACE && !g_text.text.empty()) {
                 g_text.text.pop_back();
                 text_changed();
@@ -607,6 +665,8 @@ void handle_event(const void* ev) {
             break;
         case SDL_EVENT_WINDOW_FOCUS_LOST:
             g_down.clear();
+            g_ime_editing = false;
+            g_ime_candidates = false;
             capture(false);
             break;
         case SDL_EVENT_GAMEPAD_ADDED:
@@ -698,6 +758,10 @@ void update() {
             const SDL_Rect r{static_cast<int>(ox + a.x * k), static_cast<int>(oy + a.y * k), static_cast<int>(a.w * k),
                              static_cast<int>(a.h * k)};
             SDL_SetTextInputArea(g_window, &r, static_cast<int>(a.caret * k));
+        }
+        if (g_clip_pending) {  // set_clipboard (SDL's clipboard is the main thread's)
+            g_clip_pending = false;
+            SDL_SetClipboardText(g_clip_text.c_str());
         }
         if (g_title_dirty) {
             g_title_dirty = false;
@@ -884,6 +948,8 @@ void begin_text(const std::u16string& initial, size_t max_len) {
     g_text.active = true;
     g_text_max = max_len;
     g_text.text = max_len && initial.size() > max_len ? initial.substr(0, max_len) : initial;
+    g_ime_editing = false;
+    g_ime_candidates = false;
     g_down.clear();  // keys held for the game are released; typing must not move the hunter
     capture(false);
     // headless: scripted text, confirmed at once (MH3U_TEXT_HOLD=1 keeps the entry open for the on-screen keyboard,
@@ -915,6 +981,8 @@ void end_text() {
     std::lock_guard g(g_m);
     if (!g_text.active) return;
     g_text.active = false;
+    g_ime_editing = false;
+    g_ime_candidates = false;
     if (g_window) {
         g_text_stop = true;
         g_text_start = false;
@@ -953,6 +1021,31 @@ void finish_text(bool confirm) {
     if (!g_text.active || g_text.done || g_text.cancelled) return;
     (confirm ? g_text.done : g_text.cancelled) = true;
     text_changed();
+}
+
+void set_clipboard(const std::string& utf8_text) {
+    std::lock_guard g(g_m);
+    if (!g_window) {  // headless (tests): the PC's clipboard is left alone
+        std::printf("input: clipboard (headless, not set) \"%s\"\n", utf8_text.c_str());
+        return;
+    }
+    g_clip_text = utf8_text;
+    g_clip_pending = true;
+}
+
+bool test_text(const std::string& op, const std::string& utf8_text) {
+    std::lock_guard g(g_m);
+    if (!text_open_locked()) return false;
+    if (op == "type") type_locked(utf8_text.c_str());
+    else if (op == "paste") paste_locked(utf8_text.c_str());
+    else if (op == "backspace") {
+        if (!g_text.text.empty()) g_text.text.pop_back(), text_changed();
+    } else if (op == "enter") g_text.done = true, text_changed();
+    else if (op == "escape") g_text.cancelled = true, text_changed();
+    else return false;
+    std::printf("input: test %s -> \"%s\" (%zu/%zu)%s\n", op.c_str(), utf8(g_text.text).c_str(), g_text.text.size(),
+                g_text_max, g_text.done ? " [confirmed]" : g_text.cancelled ? " [cancelled]" : "");
+    return true;
 }
 
 size_t text_max() {

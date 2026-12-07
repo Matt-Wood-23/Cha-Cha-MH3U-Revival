@@ -23,6 +23,9 @@ target_link_libraries(mh3u_fs PRIVATE mh3u_zstd $<$<BOOL:${WIN32}>:bcrypt>)
 add_executable(fs_overlay_test overlay_fs_test.cpp)
 target_link_libraries(fs_overlay_test PRIVATE mh3u_fs)
 
+# Gated content layer (Loc Lac above mods/content): self-contained synthetic trees, always runs.
+add_test(NAME fs_gated COMMAND fs_overlay_test --gated-only)
+
 # Runs against the user's own dump (extracted/ and, if present, game/*.wua); reports "skipped" without it.
 add_test(NAME fs_overlay COMMAND fs_overlay_test "${MH3U_REPO_ROOT}")
 set_tests_properties(fs_overlay PROPERTIES SKIP_RETURN_CODE 77)

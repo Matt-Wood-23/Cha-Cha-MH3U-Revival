@@ -22,6 +22,9 @@ void set_effects(bool tri_look, bool ambient_occlusion, bool depth_of_field, boo
 void set_widescreen(float factor);
 // Texture replacement packs (<data>/texture_replacements) on/off, live.
 void set_texture_packs(bool on);
+// Loc Lac (src/game/loclac.cpp) on/off, live: its shadow decals keep the game's own depth offset (the renderer's
+// polygon offset rule, exact_decal_bias in renderer.h).
+void set_exact_decal_bias(bool on);
 // Texture dumping into <data>/texture_dump (files named for texture packs), live; files written so far.
 void set_texture_dump(bool on);
 uint64_t texture_dumps();

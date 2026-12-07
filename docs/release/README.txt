@@ -23,6 +23,11 @@ Controller and Keyboard Settings) and in the pause menu's CFG tab (also Camera
 Settings and Mods); the main menu's DLC screen holds the official DLC, custom
 quests and mods. F3 cycles the GamePad screen view, F11 switches fullscreen.
 
+Loc Lac City (the city from Monster Hunter Tri in place of Port Tanzia): download
+LocLacCity_<version>.zip from github.com/Matt-Wood-23/mh3u-loc-lac/releases (the
+same zip as the Cemu pack), extract it into data\mods (where mods.ini is), then
+restart Cha-Cha and tick Loc Lac City in the main menu's DLC > Mods.
+
 Controls: keyboard + mouse or any controller SDL supports (played as a Wii U Pro
 Controller). Key bindings: input.ini in the data folder (see input.example.ini).
 
@@ -30,8 +35,11 @@ Online play: choose Network Mode in game. You join the MH3U Revival server named
 in data\mh3u_server.txt, set to the official server. Cemu and Wii U players
 use the same servers. For a friend's server, put its address in that file
 (host or host:port). On first use Cha-Cha writes data\mh3u_account.txt, your
-player ID on Revival servers: keep it to stay the same player. In chat, type
-on the PC keyboard (the text shows in the window title), Enter sends.
+player ID on Revival servers: keep it to stay the same player. Chat: ZL starts
+chat mode, + opens the text box; type with the on-screen keyboard or the PC
+keyboard (Ctrl+V pastes), Enter or + sends. R on the on-screen keyboard copies
+the newest chat line to the clipboard (again: the line before), e.g. for a
+translator.
 More: https://github.com/Matt-Wood-23/mh3u-revival
 
 Requirements: Windows 10/11 x64 and a Vulkan 1.2 graphics driver. SDL3 and the

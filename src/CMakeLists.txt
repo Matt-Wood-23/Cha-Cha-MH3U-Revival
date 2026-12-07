@@ -6,6 +6,7 @@ add_library(mh3u_game_src STATIC game/boot_prompts.cpp game/boot_prompts.h game/
   game/game_options.cpp game/game_options.h game/gui_util.cpp game/gui_util.h
   game/settings_page.cpp game/settings_page.h
   game/mods.cpp game/mods.h game/dlc_menu.cpp game/dlc_menu.h game/field_gfx.cpp game/field_gfx.h
+  game/patch_runtime.cpp game/patch_runtime.h game/loclac.cpp game/loclac.h
   game/soft_keyboard.cpp game/soft_keyboard.h game/event_quest_fix.cpp game/event_quest_fix.h
   game/buff_icons.cpp game/buff_icons.h game/alatreon_turn.cpp game/alatreon_turn.h
   game/lang.cpp game/lang.h game/game_addr.h)
@@ -18,4 +19,10 @@ if(MH3U_JP)
   else()
     target_compile_options(mh3u_game_src PRIVATE -include "${CMAKE_CURRENT_SOURCE_DIR}/game/jp_symbols.h")
   endif()
+endif()
+if(NOT ANDROID)
+  add_executable(patch_check tests/patch_check.cpp)
+  target_link_libraries(patch_check PRIVATE mh3u_game_src mh3u_recomp_core)
+  add_test(NAME patch_check COMMAND patch_check "${MH3U_REPO_ROOT}")
+  set_tests_properties(patch_check PROPERTIES SKIP_RETURN_CODE 77)
 endif()
