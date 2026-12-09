@@ -732,17 +732,14 @@ PPC_FUNC(pack_profile) {
         ppc::st16(base, w + kMark, static_cast<uint16_t>(kMarked | id_of(it->second.entry)));
 }
 
-// Gear names on the equipment screens (FUN_0215956C(sPlayer, type, id) -> the name, a tail call into the text
-// lookup; asked from 0x026E9CE4 and 0x025E93E4, where r25 = the entry named - seen 2026-11-29 with MH3U_TRACE_TEXT, own
-// Equipment and another hunter's status): a piece with a look gets a name that switches every second between the
-// real one and the look's, coloured (as GU shows layered armor). The game keeps the string it is given, so the
-// strings are ours (a guest buffer per caller, group, name) and rewritten in place as they switch.
-// 0x026E9CE4: the field menu's Equipment page, which asks once as it opens (its labels keep the string - no switching:
-// the real name with the transmog icon); 0x025E93E4: the status page (yours or another hunter's), asked every frame
-constexpr uint32_t kNameCallers[2] = {G(0x026E9CE4), G(0x025E93E4)};
-constexpr uint32_t kNameOnce = G(0x026E9CE4);
+// Gear names on the status page (FUN_0215956C(sPlayer, type, id) -> the name, a tail call into the text lookup;
+// asked every frame from 0x025E93E4 (FUN_025E9290, yours or another hunter's), r25 = the entry named - seen
+// 2026-11-29 with MH3U_TRACE_TEXT): a piece with a look gets a name that switches every second between the real one
+// and the look's, coloured (as GU shows layered armor). The game keeps the string it is given, so the strings are ours
+// (a guest buffer per caller, group, name) and rewritten in place as they switch.
+// The guild card (uIDLobbyGuildCardView, its gear names asked once from 0x026E9CE4) is left alone: it shows the real
+// gear, and a transmog icon there read as a look it does not show (user, 2026-12-08).
 constexpr uint32_t kNameEntryCaller = G(0x025E93E4);  // r25 = the entry
-constexpr uint32_t kEquipmentCopy = G(0x1036BB88);    // the Equipment page's copy of the equipped gear (weapon .. talisman)
 // text group of each equipment type (FUN_0215956C: u8 0x10021303[type] for 0-11, 0x100212EF[type] for 13-19)
 constexpr uint8_t kGroupOf[20] = {0, 0x15, 0x16, 0x17, 0x18, 0x14, 0x19, 0x08, 0x09, 0x0A,
                                   0x0D, 0x0E, 0, 0x0F, 0x0B, 0x0C, 0x10, 0x12, 0x11, 0x13};
@@ -781,30 +778,20 @@ std::string guest_string(uint8_t* base, uint32_t a) {
     return s;
 }
 
-// The gear the screen is naming, as the 7 entries of one hunter (any order) and the one being named:
-//   0x025E93E4 (FUN_025E9290): r25 = the entry, r28 = the hunter's entry pointers (u32[7]);
-//   0x026E9CE4 (FUN_026E9CA4, called by FUN_026EA8xx with type / id from [widget +0x270] +0x30 + 16k, k < 7): the
-//   widget is the asker's r31, kept by FUN_026E9CA4's stmw r27 at its frame +0x34 (FUN_0215956C keeps no frame).
+// The gear the status page is naming, as the 7 entries of one hunter (any order) and the one being named:
+// FUN_025E9290's r25 = the entry, r28 = the hunter's entry pointers (u32[7])
 struct Named {
     std::array<uint32_t, 7> all{};
     uint32_t entry = 0;
 };
-Named named(ppc::Context& ctx, uint8_t* base, uint32_t caller, uint8_t type, uint16_t id) {
+Named named(ppc::Context& ctx, uint8_t* base, uint8_t type, uint16_t id) {
     Named n;
-    if (caller == kNameEntryCaller) {
-        // r28 = r1 + 0xC: the list FUN_025E9290 builds on its stack (pad +0x3B8 weapon, +0x338 head, +0x2F8 chest,
-        // +0x308 arms, +0x318 waist, +0x328 legs, +0x348 talisman; pad = the shown player's) - the stack is not in
-        // the heap's range guest_ok checks
-        const uint32_t list = static_cast<uint32_t>(ctx.r[28]);
-        for (uint32_t k = 0; k < 7 && list && list < 0xFFFFFF00u; ++k) n.all[k] = ppc::ld32(base, list + 4 * k);
-        n.entry = static_cast<uint32_t>(ctx.r[25]);
-    } else {
-        const uint32_t widget = ppc::ld32(base, static_cast<uint32_t>(ctx.r[1]) + 0x34);
-        const uint32_t block = guest_ok(widget) ? ppc::ld32(base, widget + 0x270) : 0;
-        for (uint32_t k = 0; k < 7 && guest_ok(block); ++k) n.all[k] = block + 0x30 + 16 * k;
-        for (uint32_t e : n.all)
-            if (guest_ok(e) && ppc::ld8(base, e) == type && ppc::ld16(base, e + 2) == id) n.entry = e;
-    }
+    // r28 = r1 + 0xC: the list FUN_025E9290 builds on its stack (pad +0x3B8 weapon, +0x338 head, +0x2F8 chest,
+    // +0x308 arms, +0x318 waist, +0x328 legs, +0x348 talisman; pad = the shown player's) - the stack is not in
+    // the heap's range guest_ok checks
+    const uint32_t list = static_cast<uint32_t>(ctx.r[28]);
+    for (uint32_t k = 0; k < 7 && list && list < 0xFFFFFF00u; ++k) n.all[k] = ppc::ld32(base, list + 4 * k);
+    n.entry = static_cast<uint32_t>(ctx.r[25]);
     if (!guest_ok(n.entry) || ppc::ld8(base, n.entry) != type || ppc::ld16(base, n.entry + 2) != id) n.entry = 0;
     return n;
 }
@@ -812,8 +799,8 @@ Named named(ppc::Context& ctx, uint8_t* base, uint32_t caller, uint8_t type, uin
 // the id of the look a named piece shows (0 = no piece), or -1: a marked entry (another hunter's) its mark; unmarked
 // gear that is the local hunter's own (every entry of the list one of its equipped copies) its own look
 int look_for(ppc::Context& ctx, uint8_t* base, uint32_t caller, uint8_t type, uint16_t id) {
-    const Named n = named(ctx, base, caller, type, id);
-    if (g_debug && caller == kNameEntryCaller) {  // seat / local hunter / the block named, as they change
+    const Named n = named(ctx, base, type, id);
+    if (g_debug) {  // seat / local hunter / the block named, as they change
         static uint64_t last = 0;
         const uint32_t game = ppc::ld32(base, kSGame), local = local_player(base), sp = ppc::ld32(base, kSPlayer);
         const uint8_t seat = game ? base[game + kSeat] : 0xFF;
@@ -841,14 +828,12 @@ int look_for(ppc::Context& ctx, uint8_t* base, uint32_t caller, uint8_t type, ui
         }
     }
     if (!n.entry) return -1;
-    // the local hunter's own gear shows its look as it is now: on the status page (FUN_025E9290, yours or another
-    // hunter's: it reads the local pad's block A / weapon either way) told by what the page holds (own_gear), on the
-    // Equipment page its copy of the equipped gear. Another hunter's gear shows the look its mark names.
+    // the local hunter's own gear shows its look as it is now (the status page, yours or another hunter's, reads the
+    // local pad's block A / weapon either way: told by what the page holds). Another hunter's gear shows the look its
+    // mark names.
     const uint32_t ud = ppc::ld32(base, kSUserData);
-    const bool own = ud && mod_enabled(Mod::Transmog) &&
-                     (caller == kNameEntryCaller ? own_gear(base, n.all.data(), 7)
-                                                 : n.entry >= kEquipmentCopy && n.entry < kEquipmentCopy + 16 * kSlots);
-    if (g_debug && caller == kNameEntryCaller) {  // the page's gear against the hunter's own, as the verdict changes
+    const bool own = ud && mod_enabled(Mod::Transmog) && own_gear(base, n.all.data(), 7);
+    if (g_debug) {  // the page's gear against the hunter's own, as the verdict changes
         static int last = -1;
         if (static_cast<int>(own) != last) {
             last = own;
@@ -886,7 +871,7 @@ int flip_now() {
 
 uint32_t name_hook(ppc::Context& ctx, uint8_t* base, uint32_t self, uint32_t group, uint32_t index, uint32_t caller,
                    uint32_t text) {
-    if (caller != kNameCallers[0] && caller != kNameCallers[1]) return 0;
+    if (caller != kNameEntryCaller) return 0;
     if (g_debug) ++g_name_calls[caller];
     uint8_t type = 0;
     for (uint8_t t = 1; t < 20 && !type; ++t)
@@ -904,8 +889,7 @@ uint32_t name_hook(ppc::Context& ctx, uint8_t* base, uint32_t self, uint32_t gro
     }
     Name& n = g_names[{caller, group, index}];
     std::string real = guest_string(base, text);
-    if (caller == kNameOnce) real = icon_for(type) + real;  // no switching here: the real name, marked
-    std::string look_text = caller == kNameOnce ? real : icon_for(type) + kLookColour + look_name + "</COL>";
+    std::string look_text = icon_for(type) + kLookColour + look_name + "</COL>";
     if (g_debug && (real != n.real || look_text != n.look))
         std::printf("transmog dbg: name from %08X: %s / %s\n", caller, real.c_str(), look_text.c_str());
     if (real != n.real || look_text != n.look) n.shown = -1;
