@@ -36,8 +36,9 @@
 //     Colour only: stats don't use those bytes.
 //   - weapons: one weapon look per weapon type (picked like the armor, with a weapon of the type worn). The weapon's
 //     model loads by class + model number (FUN_028464B0 -> slot 7, and 8 for two-part weapons, "weapon\%s\%s%03d");
-//     the number comes from FUN_021598C4(sPlayer, entry), and only that call (return 0x02846514) gets the look's, so
-//     the class - motions, attacks - and anything else keyed on the number stay the real weapon's. The few numbers
+//     the number comes from FUN_021598C4(sPlayer, entry), and only that call (return 0x02846514) and the quest sound
+//     set-up's (0x0209A2A8: the loader loads the sound banks of the number it gets) get the look's, so the class -
+//     motions, attacks - and anything else keyed on the number stay the real weapon's. The few numbers
 //     the loader treats as missing (it then writes id 1 into the entry) are never handed to it. Online the look's
 //     entry goes out as the weapon (profile +0x20), and the real one is in while your own hunter is rebuilt.
 //   - the item box menu (the menu's step: transmog_box_before / _after around it): Manage Equipment (option 3,
@@ -128,6 +129,9 @@ uint32_t slot_bit(int s) { return s == 0 ? kWeaponBit : s == 6 ? kTalismanBit : 
 // +0x414; armorUpdate moves it to +0x3B8 and loads its model, FUN_028464B0, which asks FUN_021598C4(sPlayer, entry)
 // for the model number here first; its first call returns to +0x64 in both games, 0x02846514 in US)
 constexpr uint32_t kWeaponWorn = 0x3B8, kWeaponNext = 0x3C8, kModelLookup = G(0x028464B0) + 0x64;
+// FUN_0209A1F4 (the sound set-up) asks FUN_021598C4 for the number whose sound banks it attaches: return +0xB4 in both
+// games (0x0209A2A8 in US)
+constexpr uint32_t kSoundLookup = G(0x0209A1F4) + 0xB4;
 bool is_weapon(uint8_t type) { return type >= 7 && type <= 19 && type != 12; }
 // models FUN_028464B0 treats as missing (it sets the entry's id to 1 and asks again): never handed to it (the JP
 // game's loader has them all)
@@ -604,12 +608,17 @@ PPC_FUNC(set_part_model) {
 }
 
 // FUN_021598C4(sPlayer, entry): a weapon entry's model number. Asked by the weapon model loader (FUN_028464B0, first
-// call) for the local hunter's weapon: the weapon look's for its type, if there is one. Other askers keep the real
-// number (some key behaviour on it, e.g. a per-model byte table at 0x102C23A0 read by 0x028E9140).
+// call) for the local hunter's weapon: the weapon look's for its type, if there is one. The loader also loads the
+// weapon's sound banks with that number (FUN_02846224 -> FUN_020DE418: sound\se\pl\wp\<class>\<number> and the
+// class's com bank, bone or iron by the number), and the sound set-up in a quest (FUN_0209A1F4 from FUN_0215C0A0)
+// asks here again for the number whose banks it attaches - it gets the same, or it finds no bank and the weapon makes
+// no sound (charge, swings; user report 2026-12-09, seen in a trace: swo026 loaded, swo037 looked for). A class's
+// per-model banks all have the same sound slots, so the look's sounds play in place of the real one's. Other askers
+// keep the real number (some key behaviour on it, e.g. a per-model byte table at 0x102C23A0 read by 0x028E9140).
 PPC_FUNC(weapon_model) {
     const uint32_t entry = ctx.r[4], lr = ctx.lr;
     sub_021598C4__orig(ctx, base);
-    if (lr != kModelLookup) return;
+    if (lr != kModelLookup && lr != kSoundLookup) return;
     const uint32_t player = local_player(base), pad = player ? ppc::ld32(base, player + kPad) : 0;
     const uint8_t type = ppc::ld8(base, entry);
     if (!pad || (entry != pad + kWeaponWorn && entry != pad + kWeaponNext)) {  // another hunter's: its marked look

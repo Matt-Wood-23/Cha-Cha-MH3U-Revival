@@ -177,6 +177,7 @@ inline constexpr AddressPair kJpAddresses[] = {
     {0x02059C44u, 0x02059CD4u},
     {0x0205D6DCu, 0x0205D76Cu},
     {0x0205DB18u, 0x0205DBA8u},
+    {0x0209A1F4u, 0x0209A068u},
     {0x020E0CFCu, 0x020E060Cu},
     {0x020E28A0u, 0x020E2300u},
     {0x020E8DD4u, 0x020EA340u},
