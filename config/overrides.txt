@@ -88,6 +88,10 @@
 0x02B8D5A4 cParticleNode::vf17 # src/game/effect_speed.cpp: node step (frame timers), run per 1/30 s
 0x02B8E7FC cParticleNodeInfinite::vf17 # src/game/effect_speed.cpp: node step, run per 1/30 s
 0x02B05284 cEffectUnitGenerator::vf17 # src/game/effect_speed.cpp: effect-unit emitter step, run per 1/30 s
+0x028745C8 uPlayer::setPartModel? # src/game/transmog.cpp: (player, model part, model, force); the real armor's model swapped for the look's (Transmog)
+0x02874398 uPlayer::armorUpdate? # src/game/transmog.cpp: loads asked-for armor models, B -> A; after it the look is kept and the switch followed (Transmog)
+0x0219A99C sUserData::packProfile? # src/game/transmog.cpp: what other hunters build you from online; the real gear goes out, marked with the look (Transmog)
+0x021598C4 sPlayer::weaponModelOf? # src/game/transmog.cpp: (sPlayer, weapon entry) -> model number; the weapon model loader gets the weapon look's for the local hunter (Transmog)
 0x02076B6C rQuestData::readStrings? # src/game/event_quest_fix.cpp: one text field of a quest record, five strings (eng fre ger ita spa); called from rQuestData::vf10 for a Japanese record (one string a field) it reads one, copies it to all five and gives them the Western text (Event Quest Fix)
 0x02059C44 thunk_FUN_02059a5c # src/game/event_quest_fix.cpp: a quest board summary from wire order; called from 0x0224E920 a Japanese host's summary (one name + one objective) is first rewritten into the Western layout (Event Quest Fix)
 0x027385E4 hudCondIconStep? # src/game/buff_icons.cpp: the buff icon shown beside a hunter's name and its countdown (once a frame); the countdown's load scaled by the frame time

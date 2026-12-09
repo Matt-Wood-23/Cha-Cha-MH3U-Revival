@@ -142,6 +142,7 @@ not an emulator, and there is no emulator code in it.
 | **Auto Delivery** | Delivery goals are handed in as soon as your pouch holds enough (eggs and other carried items still go to camp). | Off |
 | **Key Quest Markers** | A star on key and urgent quests: gold while you still need them, grey once cleared. | Off |
 | **Loc Lac City** | Port Tanzia becomes Loc Lac City from Monster Hunter Tri. Its files are a separate download, [see below](#loc-lac-city). | Off |
+| **Transmog** | Wear the look of other armor (and of a weapon of your weapon's type) with the stats of your own. Pick the look at the item box: **Manage Equipment → Transmog**; **Change Appearance → Change Armor Pigment** colours it. Online, Cha-Cha players and Cemu players with the [Transmog pack](https://github.com/Matt-Wood-23/mh3u-revival/releases/latest) see it. | Off |
 
 Switch them in the main menu's **DLC → Mods** or in the in-game menu's **CFG → Mods**, also on a quest. Loc Lac City
 is the exception: it is switched in **DLC → Mods** only, before you enter Port Tanzia.
@@ -202,7 +203,7 @@ You don't have to go back to the title screen to change anything:
 | **Display Settings** | Display Mode (windowed, borderless, fullscreen), Window Size, Internal Resolution, Scaling (smooth or sharp), Aspect Ratio (16:9, Fit Screen up to 21:9, 21:9), Frame Rate Limit, VSync |
 | **Graphics Settings** | Look (Original or Tri), Bloom, Depth of Field, Ambient Occlusion, Global Illumination, Reflections, Vignette |
 | **Camera Settings** | Modern Camera (on / off), Camera Distance (the game's own up to 200 %) |
-| **Mods** | Quest Scaling, Auto Carve, Texture Packs, Instant Gathering, Instant Carve, Auto Delivery, Key Quest Markers |
+| **Mods** | Quest Scaling, Auto Carve, Texture Packs, Instant Gathering, Instant Carve, Auto Delivery, Key Quest Markers, Transmog |
 
 Left / right (or a click on a value) changes it, and it is saved at once; most changes show straight away, while
 Internal Resolution, Aspect Ratio, Frame Rate Limit and VSync apply the next time you start. **B** goes back. Display and Graphics

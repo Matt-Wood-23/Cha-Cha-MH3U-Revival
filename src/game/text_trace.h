@@ -2,7 +2,12 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <string>
+
+namespace mh3u::ppc {
+struct Context;
+}
 
 namespace mh3u::game {
 
@@ -15,5 +20,13 @@ void set_text(uint32_t group, uint32_t index, const std::string& utf8, uint32_t 
 // The guest copy of that replacement the game was last given (0 before its first lookup): text objects made from it
 // point at it.
 uint32_t text_guest(uint32_t group, uint32_t index, uint32_t caller = 0);
+// The game's own text for (group, index, caller) again (a set_text undone).
+void clear_text(uint32_t group, uint32_t index, uint32_t caller = 0);
+// One hook on every lookup, on the game's thread: the guest string the game gets instead, or 0 for the usual one
+// (`text`). self = the sID asked (to look up other text: sub_02141DE0__orig(self, group, index)); ctx holds the
+// lookup's registers after it, so the asker's non-volatile ones (r14-r31) are still its own.
+using TextHook = std::function<uint32_t(ppc::Context& ctx, uint8_t* base, uint32_t self, uint32_t group, uint32_t index,
+                                        uint32_t caller, uint32_t text)>;
+void set_text_hook(TextHook hook);
 
 }  // namespace mh3u::game

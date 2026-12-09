@@ -45,6 +45,7 @@
 #include "lang.h"
 #include "loclac.h"
 #include "mods.h"
+#include "transmog.h"
 #include "menu_mouse.h"
 #include "text_trace.h"
 #include "loading_screen.h"
@@ -665,6 +666,7 @@ int main(int argc, char** argv) {
     // Item sets (item_sets.cpp, upstream) are off: loading a set could put items in the wrong pouch slots, normal items
     // in the Gunner's Ammo/Coatings, which duplicated them when put back in the box (player report 2026-12-06).
     // game::register_item_sets(paths.data / "save" / "80000001", [](const std::string&) {});
+    game::register_transmog(paths.data / "save" / "80000001" / "cha-cha-transmog.ini");  // Transmog (a mod)
     game::register_soft_keyboard({[](std::u16string& text, size_t& max) {  // the on-screen keyboard (game GUI)
                                       const input::TextEntry t = input::text_state();
                                       if (!t.active || t.done || t.cancelled) return false;

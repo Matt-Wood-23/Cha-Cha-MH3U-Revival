@@ -35,11 +35,15 @@ const ModInfo kInfo[kCount] = {
      "Replaces Port Tanzia with Loc\nLac City from Monster Hunter\nTri, from the next time you\nenter it. Time of day and\nsandstorm: CFG tab, Mods. Its\nfiles: the Loc Lac City zip,\nextracted into the mods folder.", false, false,
      {"Not installed: its files are", "missing (see the details)."},
      "Loc Lac City's files are not\ninstalled. Extract the Loc Lac\nCity zip (its GitHub release)\ninto the mods folder in\nCha-Cha's data folder, where\nmods.ini is, then restart\nCha-Cha."},
+    {"transmog", "Transmog",
+     {"Wear the look of other gear", "with the stats of your own."},
+     "Switch it on, then at the item\nbox choose Manage Equipment,\nTransmog: armor (or a weapon\nof your weapon's type) equipped\nthere becomes your look, and\nyour real gear goes back on.\nOthers online see the look too.", false, true},
 };
 
 std::atomic<bool> g_on[kCount] = {kInfo[0].default_on, kInfo[1].default_on, kInfo[2].default_on, kInfo[3].default_on,
-                                  kInfo[4].default_on, kInfo[5].default_on, kInfo[6].default_on, kInfo[7].default_on};
-static_assert(kCount == 8, "g_on: one default per mod");
+                                  kInfo[4].default_on, kInfo[5].default_on, kInfo[6].default_on, kInfo[7].default_on,
+                                  kInfo[8].default_on};
+static_assert(kCount == 9, "g_on: one default per mod");
 std::atomic<bool> g_missing[kCount] = {};
 std::function<void(Mod, bool)> g_listener;
 

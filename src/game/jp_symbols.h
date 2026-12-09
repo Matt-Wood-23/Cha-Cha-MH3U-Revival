@@ -19,6 +19,7 @@
 #define sub_02143064 sub_021440C8
 #define sub_02144928 sub_0214598C
 #define sub_02144960 sub_021459C4
+#define sub_02159700 sub_0215A748
 #define sub_0215A580 sub_0215B5C8
 #define sub_02162430 sub_02163478
 #define sub_0216272C sub_02163774
@@ -47,6 +48,8 @@
 #define sub_02752470 sub_02752028
 #define sub_0275C088 sub_0275BC0C
 #define sub_0285E2B0 sub_0285DD9C
+#define sub_02874580 sub_02874040
+#define sub_02874628 sub_028740E8
 #define sub_02A72CE8 sub_02A72620
 #define sub_02ADB830 sub_02ADB168
 #define sub_02ADEF64 sub_02ADE89C
@@ -76,7 +79,9 @@
 #define sub_020E8DD4__orig sub_020EA340__orig
 #define sub_020ECA2C__orig sub_020EDF90__orig
 #define sub_02141DE0__orig sub_02142E54__orig
+#define sub_021598C4__orig sub_0215A90C__orig
 #define sub_02180870__orig sub_021810A8__orig
+#define sub_0219A99C__orig sub_0219B1D4__orig
 #define sub_021C3DCC__orig sub_021C44F4__orig
 #define sub_021C4304__orig sub_021C4A2C__orig
 #define sub_021CE834__orig sub_021CEFE8__orig
@@ -130,6 +135,8 @@
 #define sub_02763A88__orig sub_02763D38__orig
 #define sub_027695A0__orig sub_027695A0__orig
 #define sub_02863258__orig sub_02862D44__orig
+#define sub_02874398__orig sub_02873E84__orig
+#define sub_028745C8__orig sub_02874088__orig
 #define sub_0287F638__orig sub_0287F0C8__orig
 #define sub_028854D8__orig sub_02884F68__orig
 #define sub_02886090__orig sub_02885B20__orig
@@ -175,7 +182,9 @@ inline constexpr AddressPair kJpAddresses[] = {
     {0x020E8DD4u, 0x020EA340u},
     {0x020ECA2Cu, 0x020EDF90u},
     {0x02141DE0u, 0x02142E54u},
+    {0x021598C4u, 0x0215A90Cu},
     {0x02180870u, 0x021810A8u},
+    {0x0219A99Cu, 0x0219B1D4u},
     {0x021C3DCCu, 0x021C44F4u},
     {0x021C4304u, 0x021C4A2Cu},
     {0x021C436Cu, 0x021C4A94u},
@@ -225,6 +234,7 @@ inline constexpr AddressPair kJpAddresses[] = {
     {0x025D24B8u, 0x025D2838u},
     {0x025E2450u, 0x025E27D0u},
     {0x025E27D0u, 0x025E2B50u},
+    {0x025E93E4u, 0x025E9764u},
     {0x025F2810u, 0x025F2B90u},
     {0x025F2F30u, 0x025F32B0u},
     {0x025F32B0u, 0x025F3630u},
@@ -237,6 +247,7 @@ inline constexpr AddressPair kJpAddresses[] = {
     {0x026615A8u, 0x02661974u},
     {0x02664F74u, 0x02665340u},
     {0x02687D38u, 0x026880D8u},
+    {0x02688248u, 0x026885E8u},
     {0x0268E7DCu, 0x0268EB7Cu},
     {0x026A6B80u, 0x026A6E84u},
     {0x026A8F30u, 0x026A9234u},
@@ -244,6 +255,7 @@ inline constexpr AddressPair kJpAddresses[] = {
     {0x026ACF64u, 0x026AD268u},
     {0x026AD984u, 0x026ADC88u},
     {0x026B6530u, 0x026B6834u},
+    {0x026E9CE4u, 0x026E9978u},
     {0x0270F458u, 0x0270F00Cu},
     {0x0270F8B0u, 0x0270F464u},
     {0x02710998u, 0x0271054Cu},
@@ -271,8 +283,11 @@ inline constexpr AddressPair kJpAddresses[] = {
     {0x0275BD84u, 0x0275B908u},
     {0x02763A88u, 0x02763D38u},
     {0x027695A0u, 0x027695A0u},
+    {0x028464B0u, 0x02846028u},
     {0x02857ED8u, 0x028579C4u},
     {0x02863258u, 0x02862D44u},
+    {0x02874398u, 0x02873E84u},
+    {0x028745C8u, 0x02874088u},
     {0x0287786Cu, 0x02877304u},
     {0x0287F638u, 0x0287F0C8u},
     {0x028854D8u, 0x02884F68u},
@@ -368,6 +383,7 @@ inline constexpr AddressPair kJpAddresses[] = {
     {0x10314C70u, 0x10314970u},
     {0x1031537Cu, 0x1031507Cu},
     {0x10315F50u, 0x10315C50u},
+    {0x1036BB88u, 0x1036B888u},
     {0x103A02D0u, 0x1039FFD0u},
     {0x103CEA44u, 0x103CE704u},
     {0x103D612Cu, 0x103D5DECu},

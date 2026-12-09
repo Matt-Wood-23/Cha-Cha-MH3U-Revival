@@ -79,6 +79,15 @@ Every mod is also in the pause menu's CFG tab > Mods (On / Off), on quests too: 
   and urgent quests a red-orange one, with the game's own highlight frame around the row in gold (75 %), while you
   still need them to progress; once cleared, star and frame turn grey. Key and urgent quests are the ones the game's
   own unlock checks wait for; quests that are only one choice of several get nothing. Code: `src/game/quest_markers.cpp`.
+- **Transmog** (off by default): your hunter shows the look of other gear while wearing its own; defense, skills and
+  resistances stay the real gear's. The item box's **Manage Equipment** gets a sixth entry, **Transmog**: it opens the
+  Equip screen starting from the current look, and the armor (or a weapon of the type you wear) equipped there
+  becomes the look; your real gear goes back on when you leave it. While a look is set, **Change Appearance → Change
+  Armor Pigment** colours the look's pieces. Looks are kept per hunter in `save/80000001/cha-cha-transmog.ini`; switching
+  the mod off drops the look (switching it on again takes what you wear as the new one). Online the profile carries
+  your real gear marked with the look: Cha-Cha players and Cemu players with the MH3U Revival Transmog pack see the
+  look (on the status page its pieces' names show the look in colour), other players see your real armor in the
+  look's colours. US, EU and JP. Code: `src/game/transmog.cpp`.
 - **Texture Dump** is not a row but the list's button bar, **X Texture Dump** (Y or a click on it does the same).
   Say Yes, and the game's download screen shows the dump of every texture of the game going (its bar and sounds);
   Cancel download (B or a click) stops it. Files go to `<data>/texture_dump` as

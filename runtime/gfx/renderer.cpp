@@ -425,6 +425,13 @@ struct Image {
     // bumped by transition() into a writable layout (every render, clear, copy or upload goes through one);
     // depth_alias is refreshed only when this changed since its last copy
     uint64_t writes = 0, alias_writes = ~0ull;
+    // Render targets: the GPU never writes their guest memory, so it only changes when the game puts other data there
+    // (texture()'s memory_reused). mem_sample = a sample of it taken the first frame end after the last write
+    // (`writes` then = mem_writes, that write's frame = mem_frame); mem_pending until taken; mem_checked = the
+    // frame of texture()'s last comparison; mem_mapped: its pages are committed (-1 not yet asked).
+    uint64_t mem_sample = 0, mem_writes = ~0ull, mem_frame = 0, mem_checked = ~0ull;
+    bool mem_pending = true;
+    int8_t mem_mapped = -1;
 };
 
 struct Chunk {
@@ -531,7 +538,7 @@ private:
     std::unique_ptr<Image> dummy_[3];  // 1D, 2D, cube: opaque black
     std::unique_ptr<Image> dummy_shadow_;
     std::set<std::string> warned_;
-    uint64_t n_draws_ = 0, n_skipped_ = 0, n_uploads_ = 0, n_target_recreates_ = 0;
+    uint64_t n_draws_ = 0, n_skipped_ = 0, n_uploads_ = 0, n_target_recreates_ = 0, n_targets_reused_ = 0;
     // per-submission GPU time (timestamp queries, 2 per frame slot) and bytes streamed through alloc(), for stats()
     VkQueryPool ts_pool_ = VK_NULL_HANDLE;
     double ts_period_ns_ = 1.0;
@@ -618,6 +625,9 @@ private:
     }
     Image* target(const GuestSurface& s, bool depth, bool upload);
     Image* texture(const TextureBinding& t, uint32_t sampler_type);
+    uint64_t memory_sample(Image& img);
+    bool memory_reused(Image& img);
+    void note_target_memory();
     // level0 (optional): also returns level 0 / layer 0 untiled, rows of *row_elements elements (texture dumps)
     void upload_surface(Image& img, const GuestSurface& s, const FormatDesc& fd, uint32_t layers, std::vector<uint8_t>* level0 = nullptr,
                         uint32_t* row_elements = nullptr);
@@ -803,7 +813,8 @@ bool VkRenderer::init(std::string* error) {
     size_t dbg_len = 0;
     if (_dupenv_s(&dbg, &dbg_len, "MH3U_RENDER_DEBUG") == 0 && dbg) debug_ = static_cast<uint32_t>(std::strtoul(dbg, nullptr, 0));
     std::free(dbg);  // MH3U_RENDER_DEBUG: 1 no alpha test, 2 no blending, 8 only geometry-shader draws, 16 log write watch,
-                     // 32 mip level 0 only, 64 raw GX2 polygon offset (the pre-issue-#15 constant depth bias)
+                     // 32 mip level 0 only, 64 raw GX2 polygon offset (the pre-issue-#15 constant depth bias),
+                     // 128 keep sampling a render target after other data took its memory (logged; the old behaviour)
     dev_ = vk_.device;
     // pipeline cache next to the shader cache (cache/), seeded from the last run; the driver rejects a blob from
     // another GPU or driver version by itself (header check), so a stale file only costs the rebuild
@@ -1488,12 +1499,27 @@ void VkRenderer::replace_texture(Image& img, const GuestSurface& s, const Format
 Image* VkRenderer::texture(const TextureBinding& t, uint32_t sampler_type) {
     const GuestSurface& s = t.surf;
     if (!s.image || !s.width) return nullptr;
-    // render-to-texture: sample the cached target
+    // render-to-texture: sample the cached target, unless the game has since put other data in its memory (the title's
+    // 4096x2048 GUI texture loaded where a quest's 2048x2048 target lived showed a hunt frame behind PRESS A BUTTON
+    // after some quests, upstream issue #25): then the target is retired, as copy_surface() does, and the memory read
+    // as a texture
     auto rt = targets_.find(s.image);
     if (rt != targets_.end() && sampler_type != 0 && sampler_type != 4) {
         Image& img = *rt->second;
-        if (sampler_type == 6) return img.aspect & VK_IMAGE_ASPECT_DEPTH_BIT ? &img : depth_alias(img);
-        return &img;
+        const bool reused = memory_reused(img);
+        if (reused)
+            std::printf("renderer: render target %08X %ux%u fmt %03X: other data in its memory (not drawn since frame %llu), "
+                        "%s\n", s.image, img.surf.width, img.surf.height, img.surf.format,
+                        static_cast<unsigned long long>(img.mem_frame),
+                        debug_ & 128 ? "still sampled (MH3U_RENDER_DEBUG=128)" : "read as a texture");
+        if (reused && (debug_ & 128)) img.mem_sample = memory_sample(img);  // (logged once per change)
+        if (!reused || (debug_ & 128)) {
+            if (sampler_type == 6) return img.aspect & VK_IMAGE_ASPECT_DEPTH_BIT ? &img : depth_alias(img);
+            return &img;
+        }
+        ++n_targets_reused_;
+        fc().garbage.push_back(std::move(rt->second));  // may be in this frame's commands
+        targets_.erase(rt);
     }
     const FormatDesc fd = color_format(s.format);
     if (fd.vk == VK_FORMAT_UNDEFINED || !(features(fd.vk) & VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT)) {
@@ -1560,6 +1586,52 @@ Image* VkRenderer::texture(const TextureBinding& t, uint32_t sampler_type) {
         return img->replacement.get();
     }
     return img;
+}
+
+// 64 words spread over a render target's guest memory (zero when its pages aren't all committed: never compared)
+uint64_t VkRenderer::memory_sample(Image& img) {
+    const GuestSurface& s = img.surf;
+    const uint64_t bytes = std::min<uint64_t>(s.image_size, (uint64_t{1} << 32) - s.image) & ~3ull;
+    if (img.mem_mapped < 0) {
+        core::GuestMemory* gm = core::GuestMemory::current();
+        img.mem_mapped = gm && bytes && gm->committed(s.image) && gm->committed(static_cast<uint32_t>(s.image + bytes - 4));
+    }
+    if (!img.mem_mapped) return 0;
+    constexpr uint64_t kPoints = 64;
+    uint64_t h = 1469598103934665603ull;
+    for (uint64_t i = 0; i < kPoints; ++i) {
+        uint32_t v;
+        std::memcpy(&v, base_ + s.image + (bytes / 4 * i / kPoints) * 4, 4);
+        h = (h ^ v) * 1099511628211ull;
+    }
+    return h;
+}
+
+// texture() on a colour target not drawn into for 2+ frames: has its guest memory changed since its last draw? Only
+// the CPU writes there (game code, file reads, the CPU clear in gx2.cpp - all in the same command order as the draws),
+// so a change means the game has put other data at that address. Compared once a frame per target.
+bool VkRenderer::memory_reused(Image& img) {
+    if ((img.aspect & VK_IMAGE_ASPECT_DEPTH_BIT) || img.mem_pending || img.writes != img.mem_writes || frame_ < img.mem_frame + 2 ||
+        img.mem_checked == frame_ || !img.mem_mapped)
+        return false;
+    img.mem_checked = frame_;
+    return memory_sample(img) != img.mem_sample;
+}
+
+// end of a frame: a target written this frame waits; one idle since its last write gets its memory sample (once, so
+// targets drawn every frame cost nothing)
+void VkRenderer::note_target_memory() {
+    for (auto& [addr, t] : targets_) {
+        Image& img = *t;
+        if (img.writes != img.mem_writes) {
+            img.mem_writes = img.writes;
+            img.mem_frame = frame_;
+            img.mem_pending = true;
+        } else if (img.mem_pending) {
+            img.mem_sample = memory_sample(img);
+            img.mem_pending = false;
+        }
+    }
 }
 
 VkSampler VkRenderer::sampler(const SamplerState& s, bool compare) {
@@ -3539,6 +3611,7 @@ Renderer::Frame VkRenderer::end_frame() {
     Frame out;
     if (!recording_) begin();
     end_rendering();
+    note_target_memory();
     apply_widescreen();
     // GamePad inset: the last GamePad image, scaled to 30% of the TV width, in the bottom-right corner
     if (gamepad_view_ == 1 && tv_written_ && drc_written_ && tv_ && drc_) {
@@ -3649,7 +3722,7 @@ std::string VkRenderer::stats() const {
                     std::to_string(pipelines_.size()) + " pipelines, " + std::to_string(shaders_.size()) + " shaders, " +
                     std::to_string(targets_.size()) + " render targets, " + std::to_string(textures_.size()) + " textures, " +
                     std::to_string(n_uploads_) + " uploads, " + std::to_string(n_target_recreates_) +
-                    " render targets recreated";
+                    " render targets recreated, " + std::to_string(n_targets_reused_) + " retired (memory reused)";
     // GPU time and streamed bytes per frame over the last 600 frames (the scene at exit, not boot and menus)
     const auto last = [](const std::vector<float>& v) {
         std::vector<float> w(v.end() - static_cast<ptrdiff_t>(std::min<size_t>(v.size(), 600)), v.end());

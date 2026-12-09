@@ -5,7 +5,7 @@ add_library(mh3u_game_src STATIC game/boot_prompts.cpp game/boot_prompts.h game/
   game/camera_speed.cpp game/camera_speed.h game/modern_camera.cpp game/modern_camera.h game/play_log.cpp game/play_log.h game/windpress.cpp game/windpress.h game/grab_escape.cpp game/grab_escape.h game/hammer_spin.cpp game/hammer_spin.h game/lance_charge.cpp game/lance_charge.h game/wyverns_fire.cpp game/wyverns_fire.h game/sns_dive.cpp game/sns_dive.h game/widescreen.cpp game/widescreen.h game/desert_boats.cpp game/desert_boats.h
   game/game_options.cpp game/game_options.h game/gui_util.cpp game/gui_util.h
   game/settings_page.cpp game/settings_page.h
-  game/mods.cpp game/mods.h game/dlc_menu.cpp game/dlc_menu.h game/field_gfx.cpp game/field_gfx.h
+  game/mods.cpp game/mods.h game/transmog.cpp game/transmog.h game/dlc_menu.cpp game/dlc_menu.h game/field_gfx.cpp game/field_gfx.h
   game/patch_runtime.cpp game/patch_runtime.h game/loclac.cpp game/loclac.h
   game/soft_keyboard.cpp game/soft_keyboard.h game/event_quest_fix.cpp game/event_quest_fix.h
   game/buff_icons.cpp game/buff_icons.h game/alatreon_turn.cpp game/alatreon_turn.h

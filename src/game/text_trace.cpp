@@ -51,9 +51,13 @@ uint32_t guest_text(Replacement& r, uint8_t* base) {
     return r.guest;
 }
 
+TextHook g_hook;  // set_text_hook (set once, at registration)
+
 PPC_FUNC(get_text) {
-    const uint32_t group = ctx.r[4], index = ctx.r[5], caller = static_cast<uint32_t>(ctx.lr);
+    const uint32_t self = ctx.r[3], group = ctx.r[4], index = ctx.r[5], caller = static_cast<uint32_t>(ctx.lr);
     sub_02141DE0__orig(ctx, base);
+    if (g_hook)
+        if (const uint32_t s = g_hook(ctx, base, self, group, index, caller, ctx.r[3])) ctx.r[3] = s;
     {
         std::lock_guard g(g_m);
         auto it = g_replace.find({group, index, caller});
@@ -105,6 +109,16 @@ void set_text(uint32_t group, uint32_t index, const std::string& utf8, uint32_t 
         if (r.guest && r.text.size() + 1 <= r.cap)
             if (core::GuestMemory* gm = core::GuestMemory::current()) std::memcpy(gm->base() + r.guest, r.text.c_str(), r.text.size() + 1);
     }
+    if (!g_installed) install();
+}
+
+void clear_text(uint32_t group, uint32_t index, uint32_t caller) {
+    std::lock_guard g(g_m);
+    g_replace.erase({group, index, caller});
+}
+
+void set_text_hook(TextHook hook) {
+    g_hook = std::move(hook);
     if (!g_installed) install();
 }
 
