@@ -46,6 +46,7 @@
 0x021E411C sLobby::questListStep? # us 0x021E3978; src/game/menu_mouse.cpp: Quest Counter list (r4 = list: row +0x16, count +0x18, page +0x2C, state +1); hover sets the row
 0x028B0A00 playerEscapeGauge? # us 0x028B0F70; src/game/grab_escape.cpp: grab escape gauge (pad +0x6B4); each wiggle counts 1.0 instead of the frame time
 0x0287F0C8 hammerSpin? # us 0x0287F638; src/game/hammer_spin.cpp: hammer spin after a level-3 charge (loops pad +8); its golf-swing gate (pad +0x90) counts 1.0 per loop instead of the frame time
+0x02880D68 hammerSpinWater? # us 0x028812D8; src/game/hammer_spin.cpp: underwater hammer spin after a level-3 charge (action 0x36, loops pad +8); its golf-swing gate (pad +0x90) counts 1.0 per loop instead of the frame time
 0x02884F68 lanceCharge? # us 0x028854D8; src/game/lance_charge.cpp: lance charge (phase pad +7); stamina taken in the wind-up and the run scaled by the frame time
 0x02885B20 lanceCharge2? # us 0x02886090; src/game/lance_charge.cpp: a second lance charge state with the same per-frame drain (phase 1), scaled the same way
 0x0205D76C rotateY? # us 0x0205D6DC; src/game/wyverns_fire.cpp: rotates a vector about the vertical axis; called from the gunlance Wyvern's Fire push (0x02877868) or the bowgun underwater recoil push (0x02857ED4) its result is scaled by the frame time
@@ -100,6 +101,11 @@
 0x02359F98 uEffect053::move # us 0x02359AA4; src/game/desert_boats.cpp: the Jhen Mohran arena's boat set (boats, gong, dragonator); runs as it is, then blends the sailing boats between 30 Hz ticks
 0x02358B18 uEffect053::sailStep? # us 0x02358624; src/game/desert_boats.cpp: a sailing boat's per-frame step machine (never reads the frame time); run on a 30 Hz clock (boats sailed FPS / 30 times too fast)
 0x02357570 uEffect053::gongStep? # us 0x0235707C; src/game/desert_boats.cpp: the gong's per-frame step (a timer adding 1.0 a frame drives its swing); run on a 30 Hz clock
+0x028D1DB0 aimPitch? # us 0x028D2320; src/game/bowgun_aim.cpp: bowgun / bow / gunlance aim pitch (s8 pad+0xE87, -100..+100); accumulated in float so high FPS does not truncate small steps toward 0
+0x028A44F4 turretAimPitch? # us 0x028A4A64; src/game/bowgun_aim.cpp: ballista / turret aim pitch (s8 pad+0xB2D, -100..+100 -> s16 pad+0xE02); same float accumulation as aimPitch?
+0x027D8918 uShell006::move # us 0x027D8A80; src/game/shell_tickrate.cpp: a bowgun shell; Pierce S / Dragon S and Normal S Lv3 in flight run on a 30 Hz tick, so their hits land as at 30 FPS
+0x027FAA24 uShell025::lateMove # us 0x027FAB90; src/game/shell_tickrate.cpp: a Bow arrow; Pierce arrows in flight run on the same 30 Hz tick
+0x027FC2C0 uShell026::lateMove # us 0x027FC42C; src/game/shell_tickrate.cpp: Arc Shot's rain; the five-hit ones (4 updates between two hits) run on the same 30 Hz tick
 # JP only:
 0x02D93868 MtStream::read? # src/game/event_quest_fix.cpp: called from rQuestData::vf10 (0x02076B10) for a text field: on a Western record the other four languages are read and dropped (Event Quest Fix, JP)
 0x02D637A8 heapOf? # src/game/event_quest_fix.cpp: called from 0x021657D8 after the boot quest table is filled: the revival's event quests (quest\revival) are added to it (Event Quest Fix, JP)

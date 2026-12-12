@@ -134,12 +134,17 @@
 #define sub_0275BD84__orig sub_0275B908__orig
 #define sub_02763A88__orig sub_02763D38__orig
 #define sub_027695A0__orig sub_027695A0__orig
+#define sub_027D8A80__orig sub_027D8918__orig
+#define sub_027FAB90__orig sub_027FAA24__orig
+#define sub_027FC42C__orig sub_027FC2C0__orig
 #define sub_02863258__orig sub_02862D44__orig
 #define sub_02874398__orig sub_02873E84__orig
 #define sub_028745C8__orig sub_02874088__orig
 #define sub_0287F638__orig sub_0287F0C8__orig
+#define sub_028812D8__orig sub_02880D68__orig
 #define sub_028854D8__orig sub_02884F68__orig
 #define sub_02886090__orig sub_02885B20__orig
+#define sub_028A4A64__orig sub_028A44F4__orig
 #define sub_028ABC3C__orig sub_028AB6CC__orig
 #define sub_028B0F70__orig sub_028B0A00__orig
 #define sub_028BC31C__orig sub_028BBDAC__orig
@@ -283,6 +288,9 @@ inline constexpr AddressPair kJpAddresses[] = {
     {0x0275BD84u, 0x0275B908u},
     {0x02763A88u, 0x02763D38u},
     {0x027695A0u, 0x027695A0u},
+    {0x027D8A80u, 0x027D8918u},
+    {0x027FAB90u, 0x027FAA24u},
+    {0x027FC42Cu, 0x027FC2C0u},
     {0x028464B0u, 0x02846028u},
     {0x02857ED8u, 0x028579C4u},
     {0x02863258u, 0x02862D44u},
@@ -290,11 +298,14 @@ inline constexpr AddressPair kJpAddresses[] = {
     {0x028745C8u, 0x02874088u},
     {0x0287786Cu, 0x02877304u},
     {0x0287F638u, 0x0287F0C8u},
+    {0x028812D8u, 0x02880D68u},
     {0x028854D8u, 0x02884F68u},
     {0x02886090u, 0x02885B20u},
+    {0x028A4A64u, 0x028A44F4u},
     {0x028ABC3Cu, 0x028AB6CCu},
     {0x028B0F70u, 0x028B0A00u},
     {0x028BC31Cu, 0x028BBDACu},
+    {0x028D2320u, 0x028D1DB0u},
     {0x028D4464u, 0x028D3EF4u},
     {0x02A71B44u, 0x02A7147Cu},
     {0x02A7220Cu, 0x02A71B44u},
@@ -362,6 +373,9 @@ inline constexpr AddressPair kJpAddresses[] = {
     {0x101D6D08u, 0x101D6A18u},
     {0x101FDB9Cu, 0x101FD9CCu},
     {0x101FE460u, 0x101FE290u},
+    {0x1029764Cu, 0x1029726Cu},
+    {0x1029A064u, 0x10299C84u},
+    {0x1029A5DCu, 0x1029A1FCu},
     {0x1030C0E4u, 0x1030BD24u},
     {0x1030C0E8u, 0x1030BD28u},
     {0x1030C0F0u, 0x1030BD30u},

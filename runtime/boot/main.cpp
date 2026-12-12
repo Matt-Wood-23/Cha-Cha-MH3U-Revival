@@ -26,6 +26,8 @@
 #include "wyverns_fire.h"
 #include "desert_boats.h"
 #include "sns_dive.h"
+#include "bowgun_aim.h"
+#include "shell_tickrate.h"
 #include "buff_icons.h"
 #include "alatreon_turn.h"
 #include "widescreen.h"
@@ -618,6 +620,8 @@ int main(int argc, char** argv) {
     game::register_wyverns_fire();  // Wyvern's Fire + the bowgun underwater recoil push by the frame time, not per frame
     game::register_desert_boats();  // the Jhen Mohran arena's boats on a 30 Hz clock, blended between ticks
     game::register_sns_dive();      // the SnS underwater dive's sink by the frame time, not per frame
+    game::register_bowgun_aim();    // bowgun / bow / turret aim pitch accumulated in float so high FPS does not truncate to 0
+    game::register_shell_tickrate(); // Pierce shots, Normal S Lv3 and multi-hit arrows on the 30 Hz tick, hits as at 30 FPS
     game::register_buff_icons();    // the buff icons beside a hunter's name cycle by the frame time, not per frame
     game::register_alatreon_turn(); // Alatreon's running turn by the frame time, not per frame
     game::register_widescreen();    // Aspect Ratio: the camera, HUD layouts and name tags of a wider picture
