@@ -106,6 +106,10 @@
 0x027D8918 uShell006::move # us 0x027D8A80; src/game/shell_tickrate.cpp: a bowgun shell; Pierce S / Dragon S and Normal S Lv3 in flight run on a 30 Hz tick, so their hits land as at 30 FPS
 0x027FAA24 uShell025::lateMove # us 0x027FAB90; src/game/shell_tickrate.cpp: a Bow arrow; Pierce arrows in flight run on the same 30 Hz tick
 0x027FC2C0 uShell026::lateMove # us 0x027FC42C; src/game/shell_tickrate.cpp: Arc Shot's rain; the five-hit ones (4 updates between two hits) run on the same 30 Hz tick
+0x02736B48 hudGaugeTimers? # us 0x02736F60; src/game/hud_timers.cpp: (uSysIDCockpit, HUD record, 0xFF) once a frame: the low-air beep, the air gauge's fill / fade / flash and the hit mark, counted in frames; they count on a 30 Hz tick
+0x02199424 sUserData::canWear? # us 0x02198BEC; src/game/transmog.cpp: (this, hunter data, armor entry) -> 1 if the piece is for the hunter's gender and weapon class; while picking a Transmog look only the gender counts
+0x021CE2D8 smithyPreviewTurn? # us 0x021CDB24; src/game/preview_turn.cpp: (menu, uPlayer) once a frame in the Smithy's equipment display: the left stick turns the hunter 0x400 a frame (pad +0xB4); the step scaled by the frame time
+0x021F1224 previewTurn? # us 0x021F0C34; src/game/preview_turn.cpp: (menu, uPlayer) once a frame in the item box's previews: the left stick turns the hunter 0x400 a frame; the step scaled by the frame time
 # JP only:
 0x02D93868 MtStream::read? # src/game/event_quest_fix.cpp: called from rQuestData::vf10 (0x02076B10) for a text field: on a Western record the other four languages are read and dropped (Event Quest Fix, JP)
 0x02D637A8 heapOf? # src/game/event_quest_fix.cpp: called from 0x021657D8 after the boot quest table is filled: the revival's event quests (quest\revival) are added to it (Event Quest Fix, JP)

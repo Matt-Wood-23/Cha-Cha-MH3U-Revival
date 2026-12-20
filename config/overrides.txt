@@ -107,3 +107,7 @@
 0x027D8A80 uShell006::move # src/game/shell_tickrate.cpp: a bowgun shell; Pierce S / Dragon S and Normal S Lv3 in flight run on a 30 Hz tick, so their hits land as at 30 FPS
 0x027FAB90 uShell025::lateMove # src/game/shell_tickrate.cpp: a Bow arrow; Pierce arrows in flight run on the same 30 Hz tick
 0x027FC42C uShell026::lateMove # src/game/shell_tickrate.cpp: Arc Shot's rain; the five-hit ones (4 updates between two hits) run on the same 30 Hz tick
+0x02736F60 hudGaugeTimers? # src/game/hud_timers.cpp: (uSysIDCockpit, HUD record, 0xFF) once a frame: the low-air beep, the air gauge's fill / fade / flash and the hit mark, counted in frames; they count on a 30 Hz tick
+0x02198BEC sUserData::canWear? # src/game/transmog.cpp: (this, hunter data, armor entry) -> 1 if the piece is for the hunter's gender and weapon class; while picking a Transmog look only the gender counts
+0x021CDB24 smithyPreviewTurn? # src/game/preview_turn.cpp: (menu, uPlayer) once a frame in the Smithy's equipment display: the left stick turns the hunter 0x400 a frame (pad +0xB4); the step scaled by the frame time
+0x021F0C34 previewTurn? # src/game/preview_turn.cpp: (menu, uPlayer) once a frame in the item box's previews: the left stick turns the hunter 0x400 a frame; the step scaled by the frame time

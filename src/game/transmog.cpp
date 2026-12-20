@@ -3,7 +3,8 @@
 //
 // Replaces: FUN_028745C8 setPartModel? (player r3, model part r4, model id r5, force r6), FUN_02874398
 // armorUpdate? (player r3), FUN_0219A99C packProfile? (sUserData r3, out r4), FUN_021598C4 weaponModelOf? (sPlayer
-// r3, weapon entry r4) and FUN_021F0E7C sLobby::boxMenuStep? (lobby r3; item_sets.cpp overrides the same step, but
+// r3, weapon entry r4), FUN_02198BEC sUserData::canWear? (sUserData r3, hunter data r4, armor entry r5) and FUN_021F0E7C
+// sLobby::boxMenuStep? (lobby r3; item_sets.cpp overrides the same step, but
 // item sets are off since 2026-12-06 - were they back, their step must call transmog_box_before / _after and this
 // one go). JP (2026-12-08): the same hooks and offsets (the functions word-identical or alike but for registers,
 // sLobby and the high sUserData fields, hook_triage.py), but for the models US / EU stand in for: the JP game has
@@ -51,6 +52,16 @@
 //     box index, FUN_02874628) - a weapon of another type or a talisman changed there changes nothing. Entry 5's
 //     label and help are the next option's (Shop 429 "Equip a Set", Help 175), so they are ours (for the pop-up's
 //     and the help box's lookups only) while the cursor is on Manage Equipment.
+//   - Blademaster and Gunner armor alike can be a look, whatever weapon is worn: an armor record (FUN_02158D9C, 0x18
+//     bytes) has the hunters it is for at +6 (1 male, 2 female, 4 Blademaster, 8 Gunner), and FUN_02198BEC answers 1 if
+//     it has both bits of this hunter (FUN_02198BAC: the gender, the class of the weapon worn). It greys the box's
+//     pieces out (FUN_026FDE44), refuses them (FUN_021F6A08) and takes worn ones off when the equipped copies are made
+//     again (FUN_02198C5C). While a look is picked or coloured only the gender counts, so the pieces picked stay on
+//     until the real gear comes back; at any other time it is the game's own.
+//   - gear being tried on shows as itself, not as the look (user 2026-12-09): the Smithy, shops and Equipment Sets put
+//     the piece under the cursor on the hunter (FUN_02874628 / FUN_02874580 with an entry of their own, e.g. 0x02208080)
+//     and leave the equipped copies (sUserData +0x60) alone, so in a village or port a worn piece that isn't the
+//     equipped one is a try-on. A piece put on in the box's own Equip screen shows as itself until that screen closes.
 //   - Change Appearance > Change Armor Pigment (option 4, entry 5; states 0x1B pieces, 0x1F colour picker) colours the
 //     equipped copies, their box entries and block B: with a look, it colours the look instead (user 2026-12-08: the
 //     layer's colour could not be changed). The look's pieces still in the box are the equipped copies while it is
@@ -76,6 +87,7 @@
 #include <string>
 #include <system_error>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 #include "functions.h"
@@ -104,6 +116,11 @@ constexpr uint32_t kWorn = 0x70;       // sUserData +0x70: the equipped armor co
 constexpr uint32_t kWornIndex = 0xD2;  // sUserData +0xD2: their box indices (u16 each), chest first
 constexpr uint32_t kBox = 0x1160;      // sUserData +0x1160: the equipment box, 1000 x 16 bytes (save payload +0x112C)
 constexpr int kBoxSize = 1000;
+constexpr uint32_t kWearers = 6;       // armor record +6: who it is for (bits; 4 Blademaster, 8 Gunner too)
+constexpr uint8_t kMale = 1, kFemale = 2;
+constexpr uint32_t kScene = 0x48;         // sGame +0x48: 0 the start menu, 1 a quest, 2 a village or port
+constexpr uint32_t kSLobby = G(0x103147A0);
+constexpr uint8_t kEquipOpen = 0xB;       // the item box menu's state (lobby + kMenu) in the Equip screen
 
 // the item box menu: lobby +0x6F10 = +0 state (u8: 2 the menu, 0xB Equip), +6 option, +8 entry, +0xA level (0
 // options, 1 entries), +0xE entry count; entries per option u16[] 0x10170F30 (item_sets.cpp)
@@ -352,6 +369,54 @@ uint32_t picked(uint8_t* base) {
     return g_pick.touched;
 }
 
+// The box's Equip screen (not a pick), game thread only: the slots whose equipped copy was changed there since it opened
+struct EquipScreen {
+    bool open = false;
+    std::array<uint32_t, kSlots> start{};  // each copy's first word (type, level, id)
+    uint32_t touched = 0;                  // slot_bit
+};
+EquipScreen g_equip;
+uint32_t g_equip_ended = 0;  // the slots changed there once it has closed: armorUpdate puts them on again, as the look
+
+bool in_town(uint8_t* base) {
+    const uint32_t game = ppc::ld32(base, kSGame);
+    return game && ppc::ld8(base, game + kScene) == 2;
+}
+
+void watch_equip_screen(uint8_t* base) {
+    const uint32_t lobby = ppc::ld32(base, kSLobby), ud = ppc::ld32(base, kSUserData);
+    const bool open = !g_pick.on && lobby && ud && in_town(base) && ppc::ld8(base, lobby + kMenu) == kEquipOpen;
+    if (!open) {
+        g_equip_ended |= g_equip.touched;
+        g_equip = EquipScreen{};
+        return;
+    }
+    for (int s = 0; s < kSlots; ++s) {
+        const uint32_t now = ppc::ld32(base, ud + kEquipped + 16 * static_cast<uint32_t>(s));
+        uint32_t& start = g_equip.start[static_cast<size_t>(s)];
+        if (!g_equip.open) start = now;
+        else if (now != start) g_equip.touched |= slot_bit(s);
+    }
+    g_equip.open = true;
+}
+
+// the hunter has a piece on (an entry of its pad) that isn't the one equipped in slot s: it is being tried on
+bool tried_on(uint8_t* base, uint32_t entry, int s) {
+    const uint32_t ud = ppc::ld32(base, kSUserData), copy = ud + kEquipped + 16 * static_cast<uint32_t>(s);
+    return !g_pick.on && ud && in_town(base) && ppc::ld8(base, entry) != 0 &&
+           (ppc::ld8(base, entry) != ppc::ld8(base, copy) || ppc::ld16(base, entry + 2) != ppc::ld16(base, copy + 2));
+}
+
+// the armor pieces (bits) the local hunter shows as they are, not as the look
+uint32_t shown_as_is(uint8_t* base, uint32_t pad) {
+    if (g_pick.on) return picked(base);
+    watch_equip_screen(base);
+    uint32_t bits = g_equip.touched;
+    for (uint32_t p = 0; p < kPieces; ++p)
+        if (tried_on(base, pad + kBlockB + 16 * p, static_cast<int>(p) + 1)) bits |= 1u << p;
+    return bits;
+}
+
 // Two gear entries are the same piece: type, level, id and decorations alike (a talisman: its skills too). Left out:
 // the bytes Transmog changes - an armor piece's dye (+4..+7: the look's colour, in block A and in the profile) and the
 // mark (+0xE) - and a weapon's +4..+7 (unknown).
@@ -596,10 +661,10 @@ PPC_FUNC(set_part_model) {
             if (g_debug) std::printf("transmog dbg: hunter %08X part %u model %u -> %u (marked)\n", player, part, asked, ctx.r[5]);
         }
     }
-    if (part < kPieces && mod_enabled(Mod::Transmog) && player == local_player(base) && !(picked(base) & (1u << part))) {
-        if (const std::optional<Look> l = look(base)) {
-            const uint32_t pad = ppc::ld32(base, player + kPad);
-            if (pad && ctx.r[5] == model_of(ctx, base, pad, pad + kBlockB + 16 * part)) ctx.r[5] = l->model[part];
+    if (part < kPieces && mod_enabled(Mod::Transmog) && player && player == local_player(base)) {
+        const uint32_t pad = ppc::ld32(base, player + kPad);
+        if (const std::optional<Look> l = look(base); l && pad && !(shown_as_is(base, pad) & (1u << part))) {
+            if (ctx.r[5] == model_of(ctx, base, pad, pad + kBlockB + 16 * part)) ctx.r[5] = l->model[part];
         }
     }
     if (g_debug && player == local_player(base))
@@ -633,13 +698,29 @@ PPC_FUNC(weapon_model) {
         ctx.r[3] = m;
         return;
     }
-    if (!mod_enabled(Mod::Transmog) || (picked(base) & kWeaponBit)) return;
+    if (!mod_enabled(Mod::Transmog) || (shown_as_is(base, pad) & kWeaponBit) || tried_on(base, entry, 0)) return;
     const std::optional<Look> l = look(base);
     if (!l) return;
     const auto it = l->weapons.find(type);
     if (it == l->weapons.end() || missing_model(type, it->second.model)) return;
     if (g_debug) std::printf("transmog dbg: weapon type %u model %u -> %u\n", type, ctx.r[3], it->second.model);
     ctx.r[3] = it->second.model;
+}
+
+// FUN_02198BEC(sUserData, hunter data, entry): may the hunter wear this armor piece. While picking a look (or colouring
+// it) the weapon's class doesn't matter, only the gender: a piece has no model for the other one
+PPC_FUNC(can_wear) {
+    const uint32_t hunter = ctx.r[4], entry = ctx.r[5];
+    sub_02198BEC__orig(ctx, base);
+    if (ctx.r[3] || !g_pick.on) return;
+    const uint8_t type = ppc::ld8(base, entry);
+    if (type < 1 || type > kPieces) return;
+    const ppc::Context saved = ctx;
+    ctx.r[3] = ppc::ld32(base, kSPlayer), ctx.r[4] = entry;
+    sub_02158D9C(ctx, base);  // its record
+    const uint32_t record = ctx.r[3];
+    ctx = saved;
+    ctx.r[3] = record && (ppc::ld8(base, record + kWearers) & (ppc::ld8(base, hunter) ? kFemale : kMale)) ? 1 : 0;
 }
 
 void tick_names(uint8_t* base);
@@ -689,12 +770,21 @@ PPC_FUNC(armor_update) {
         if (!loading) take_look(ctx, base, pad);
         return;
     }
-    const uint32_t own = picked(base);
+    const uint32_t own = shown_as_is(base, pad);
+    // the Equip screen closed: what was put on there is put on again, now as the look (as a pick's end does: the bits of
+    // models still loading can stay set for good, seen with a head piece this game has no model for)
+    if (const uint32_t ended = std::exchange(g_equip_ended, 0); ended && !g_pick.on) {
+        const uint32_t ud = ppc::ld32(base, kSUserData);
+        for (int s = 1; ud && s <= kPieces; ++s)
+            if (ended & slot_bit(s)) equip(ctx, base, player, ud + kEquipped + 16 * static_cast<uint32_t>(s));
+        if (ud && (ended & kWeaponBit) && l->weapons.count(ppc::ld8(base, ud + kEquipped)))
+            equip_weapon(ctx, base, player, ud + kEquipped);
+    }
     const bool own_a = block_a_own(base, pad);  // not while block A holds another hunter's gear (a status page)
     for (uint32_t p = 0; p < kPieces; ++p) {
         const uint32_t loaded = ppc::ld32(base, pad + kLoaded + 4 * p);
         const uint32_t real = model_of(ctx, base, pad, pad + kBlockB + 16 * p);
-        if (own & (1u << p)) {  // equipped while picking a look: it shows as itself
+        if (own & (1u << p)) {  // equipped while picking a look, or tried on: it shows as itself
             if (!loading && loaded != loads_as(real)) ask_model(ctx, base, player, p, real);
             continue;
         }
@@ -1005,6 +1095,7 @@ void register_transmog(const std::filesystem::path& file) {
     ppc::set_override(G(0x02874398), &armor_update);
     ppc::set_override(G(0x0219A99C), &pack_profile);
     ppc::set_override(G(0x021598C4), &weapon_model);
+    ppc::set_override(G(0x02198BEC), &can_wear);
     ppc::set_override(G(0x021F0E7C), &box_step);
 }
 
