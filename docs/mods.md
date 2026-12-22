@@ -40,7 +40,7 @@ The game's DLC lists show only two number ranges, and Cha-Cha lists exactly what
 A quest file numbered outside these ranges is skipped, and the log says so (`dlc: q_25001.quest skipped`). The number
 is also written inside the quest data, so renaming the file does not change it: a custom quest needs a number in a
 range above when it is made. Capcom's quests use 20101-20399 and 61000-61009, so custom event quests are safest from
-20500 up; 20990-20999 are Cha-Cha's own (the Mods list's rows) and are skipped in quest folders.
+20500 up; 20980-20999 are Cha-Cha's own (the Mods list's rows) and are skipped in quest folders.
 
 Quests from the old `<data>/quests` folder (before 2026-11-05) still show: its official packs under Official, the rest
 under Quests. Quests are no longer put into the save at start; they come through Download.
@@ -88,6 +88,24 @@ Every mod is also in the pause menu's CFG tab > Mods (On / Off), on quests too: 
   your real gear marked with the look: Cha-Cha players and Cemu players with the MH3U Revival Transmog pack see the
   look (on the status page its pieces' names show the look in colour), other players see your real armor in the
   look's colours. US, EU and JP. Code: `src/game/transmog.cpp`.
+- **MH3G Exclusive Gear** (on by default; US and EU game, the Japanese one has this gear): the 47 collab armor pieces
+  the Western game still holds but hides. Their Smithy recipes are back, the checks that show them as Leather are
+  skipped, and pieces and tickets have English names and descriptions instead of "DUMMY" (in every game language).
+  With the mod on, **DLC → Official → Quests** also lists the seven quests that reward the tickets, made from your own
+  game files when the list is opened: 20204 Pirate J Ticket (Buccaneer J set), 20208 Armed Invitation (Booyah, Armed
+  Front), 20209 Captain's IOU (MonHun Club), 20305 Studio G Pass (Blue Star), 20330 Legend J Ticket (Captain J), 20331
+  Training Corps Pass (Training Corps, maneuver gear) and 20332 Keronian's Soul (Giroro Mask, 4 of them). Switching the
+  mod off keeps the gear in your box; it shows as Leather until the mod is on again.
+  **Weapons:** the seven collab weapons (Houma / Tenma no Tsurugi, Demon's Visage, Overlord Sword, Starlight Gate, Pirate /
+  Buccaneer J Edge) need five model files the Western game doesn't have: `nativeCafe/arc/weapon/mod/` `w00/w00_55.arc`,
+  `w02/w02_51.arc`, `w07/w07_46.arc`, `w07/w07_47.arc` and `w11/w11_51.arc` of the Japanese game, in
+  `<data>/mods/MH3U_ExclusiveGear/content` (or `mods/content`): extract the weapons zip of the
+  [MH3G Exclusive Gear release](https://github.com/Matt-Wood-23/mh3g-exclusive-gear/releases) into `mods`. They are looked for at start; with all five there the weapons'
+  recipes and their ticket quests are unlocked too: 20206 (Sword Saint's Scroll), 20207 (Proof of the Mightiest) and 20304
+  (Studio Pass). Without them the weapons stay hidden, the mod's row says
+  "Armor only. The weapons are an optional extra" (DLC > Mods says where they go), and one you already have is an iron one in your hands (equip it
+  again once the files are there). Players without the files see iron weapons. Code: `src/game/gear3g.cpp`,
+  `config/patches/gear3g.txt`, `config/patches/gear3g_weapons.txt`.
 - **Texture Dump** is not a row but the list's button bar, **X Texture Dump** (Y or a click on it does the same).
   Say Yes, and the game's download screen shows the dump of every texture of the game going (its bar and sounds);
   Cancel download (B or a click) stops it. Files go to `<data>/texture_dump` as

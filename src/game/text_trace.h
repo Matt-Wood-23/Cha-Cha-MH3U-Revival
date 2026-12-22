@@ -25,8 +25,11 @@ void clear_text(uint32_t group, uint32_t index, uint32_t caller = 0);
 // One hook on every lookup, on the game's thread: the guest string the game gets instead, or 0 for the usual one
 // (`text`). self = the sID asked (to look up other text: sub_02141DE0__orig(self, group, index)); ctx holds the
 // lookup's registers after it, so the asker's non-volatile ones (r14-r31) are still its own.
+// (`text` is the replacement when set_text has one for the lookup)
 using TextHook = std::function<uint32_t(ppc::Context& ctx, uint8_t* base, uint32_t self, uint32_t group, uint32_t index,
                                         uint32_t caller, uint32_t text)>;
 void set_text_hook(TextHook hook);
+// The guest copy of set_text's text for (group, index), 0 if there is none: for a hook that looks up another text.
+uint32_t replaced_text(uint8_t* base, uint32_t group, uint32_t index);
 
 }  // namespace mh3u::game

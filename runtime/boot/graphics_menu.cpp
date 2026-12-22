@@ -189,7 +189,8 @@ std::vector<game::SettingRow> GraphicsMenu::rows() {
     for (size_t i = 0; i < mods.size(); ++i) {
         const game::Mod mod = mods[i];
         const game::ModInfo& info = game::mod_info(mod);
-        r[static_cast<size_t>(kModsFirst) + i] = {info.name, std::string(info.goal[0]) + "\n" + info.goal[1], kOffOn,
+        const char* const* goal = game::mod_shows_missing(mod) ? info.missing_goal : info.goal;
+        r[static_cast<size_t>(kModsFirst) + i] = {info.short_name ? info.short_name : info.name, std::string(goal[0]) + "\n" + goal[1], kOffOn,
                                                   game::mod_enabled(mod) ? 1 : 0};
     }
     if (loclac_rows()) {

@@ -190,6 +190,47 @@ int main(int argc, char** argv) {
     game::set_loclac_sandstorm(0);
     CHECK(game::loclac_sandstorm() == 0);
 
+#if !MH3U_JP
+    // The MH3G Exclusive Gear patch set (gear3g.cpp): 47 recipes of 5 words, 3 model-guard words, 5 jump-table cases.
+    const ppc::PatchSet* gear = ppc::find_patch_set("gear3g");
+    CHECK(gear != nullptr);
+    if (gear) {
+        CHECK(gear->site_count == 8);
+        CHECK(gear->data_write_count == 47 * 5);
+        CHECK(gear->cave_size == 0);
+        bool loader_model = false;  // `li r5, 1` before the armor loader's call
+        for (size_t i = 0; i < gear->site_count; ++i) {
+            CHECK(gear->sites[i].orig_word != gear->sites[i].patched_word);
+            if (gear->sites[i].site_addr == 0x0287444Cu) loader_model = gear->sites[i].orig_word == 0x38A00001u;
+        }
+        CHECK(loader_model);
+    }
+    // its weapons: 7 recipes (37 words the West has at 0), 4 model compares, 9 jump-table cases
+    const ppc::PatchSet* weapons = ppc::find_patch_set("gear3g_weapons");
+    CHECK(weapons != nullptr);
+    if (weapons) CHECK(weapons->site_count == 13 && weapons->data_write_count == 37 && weapons->cave_size == 0);
+    // both patch FUN_0221EDD8, and only the first active set's copy of a function runs: the weapons' comes first and has
+    // all of the armor's changes to it
+    if (gear && weapons) {
+        size_t count = 0, gear_at = 0, weapons_at = 0;
+        const ppc::PatchSet* const* sets = ppc::all_patch_sets(&count);
+        for (size_t i = 0; i < count; ++i) {
+            if (sets[i] == gear) gear_at = i;
+            if (sets[i] == weapons) weapons_at = i;
+        }
+        CHECK(weapons_at < gear_at);
+        for (size_t i = 0; i < gear->site_count; ++i) {
+            bool shared = false, same = false;
+            for (size_t j = 0; j < weapons->site_count; ++j) {
+                shared |= weapons->sites[j].fn_entry == gear->sites[i].fn_entry;
+                same |= weapons->sites[j].site_addr == gear->sites[i].site_addr &&
+                        weapons->sites[j].patched_word == gear->sites[i].patched_word;
+            }
+            CHECK(!shared || same);
+        }
+    }
+#endif
+
     // 2. Print and verify all 66 patched code sites.
     std::printf("\n=== Patched code sites (%zu) ===\n", ps->site_count);
     for (size_t i = 0; i < ps->site_count; ++i) {

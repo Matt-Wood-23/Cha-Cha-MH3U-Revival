@@ -12,6 +12,7 @@
 #include <utility>
 
 #include "dlc_menu.h"
+#include "gear3g.h"
 #include "inflate.h"
 #include "loclac.h"
 #include "overlay_fs.h"
@@ -23,7 +24,7 @@ namespace {
 
 using game::DlcSection;
 constexpr size_t kField = 54;          // %54[^|] in the game's list parser
-constexpr uint32_t kFirstModQuest = 20990;  // game/dlc_menu.cpp: the Mods rows; Texture Dump's "download" after them
+constexpr uint32_t kFirstModQuest = 20980;  // game/dlc_menu.cpp: the Mods rows; Texture Dump's "download" after them
 constexpr uint32_t kTextureDumpQuest = kFirstModQuest + static_cast<uint32_t>(game::Mod::Count);
 
 // The quest data (QTDS version 5, little-endian) in rQuestData::vf10's read order (0x02076CB0): text groups are five
@@ -280,6 +281,24 @@ std::vector<quests::Quest> DlcContent::scan(bool official) const {
         if (off == official && std::none_of(out.begin(), out.end(), [&](const quests::Quest& o) { return o.name == q.name; }))
             out.push_back(std::move(q));
     }
+#if !MH3U_JP
+    // MH3G Exclusive Gear: the quests its tickets come from
+    if (official && vfs_ && game::mod_enabled(game::Mod::ExclusiveGear))
+        for (game::Gear3gQuest& g : game::gear3g_quests([this](const std::string& path) {
+                 std::vector<uint8_t> d;
+                 if (auto f = vfs_->open(path)) {
+                     d.resize(static_cast<size_t>(f->size()));
+                     d.resize(f->read(0, d.data(), d.size()));
+                 }
+                 return d;
+             })) {
+            quests::Quest q;
+            q.id = g.id;
+            q.name = "q_" + std::to_string(g.id) + ".quest";
+            q.data = std::move(g.data);
+            if (std::none_of(out.begin(), out.end(), [&](const quests::Quest& o) { return o.name == q.name; })) out.push_back(std::move(q));
+        }
+#endif
     return out;
 }
 
@@ -322,7 +341,7 @@ std::string DlcContent::quest_list(bool challenge, const std::string& lang) {
             r.id = kFirstModQuest + static_cast<uint32_t>(m);
             r.title = game::tr(info.name);
             // a mod whose files are missing (Loc Lac without its content) says so, and where they go
-            const bool missing = game::mod_files_missing(static_cast<game::Mod>(m)) && info.missing_summary;
+            const bool missing = game::mod_shows_missing(static_cast<game::Mod>(m));
             const char* const* goal = missing ? info.missing_goal : info.goal;
             r.goal = {field(game::tr(goal[0])), field(game::tr(goal[1]))};
             r.locale = game::tr(game::mod_enabled(static_cast<game::Mod>(m)) ? "On" : "Off");
@@ -346,8 +365,8 @@ std::string DlcContent::quest_list(bool challenge, const std::string& lang) {
             if (challenge == (q.id >= 60000)) std::printf("dlc: %s skipped: the DLC lists show only q_20xxx / q_61xxx\n", q.name.c_str());
             continue;
         }
-        if (q.id >= kFirstModQuest && q.id < kFirstModQuest + 10) {
-            std::printf("dlc: %s skipped: q_20990-q_20999 are Cha-Cha's (the Mods list)\n", q.name.c_str());
+        if (q.id >= kFirstModQuest && q.id < kFirstModQuest + 20) {
+            std::printf("dlc: %s skipped: q_20980-q_20999 are Cha-Cha's (the Mods list)\n", q.name.c_str());
             continue;
         }
         if (listed_.size() >= 48) break;

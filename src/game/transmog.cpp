@@ -92,6 +92,7 @@
 
 #include "functions.h"
 #include "game_addr.h"
+#include "gear3g.h"
 #include "guest_memory.h"
 #include "mods.h"
 #include "text_trace.h"
@@ -132,8 +133,15 @@ constexpr uint32_t kLabelCaller = G(0x02688248);   // the entries pop-up's label
 constexpr uint32_t kHelpCaller = G(0x026508C4);    // the box menu's help lookup (FUN_02650890)
 
 // armorUpdate loads these models as model 1 (FUN_02874398: 0x40, 0xC8-0xCE, 0xD0; the JP game's armorUpdate has
-// them all)
-uint32_t loads_as(uint32_t m) { return !kJpGame && (m == 0x40 || (m >= 0xC8 && m <= 0xCE) || m == 0xD0) ? 1 : m; }
+// them all, and so has this one with the MH3G Exclusive Gear mod on)
+bool has_collab_models() {
+#if MH3U_JP
+    return true;
+#else
+    return mod_enabled(Mod::ExclusiveGear);
+#endif
+}
+uint32_t loads_as(uint32_t m) { return !has_collab_models() && (m == 0x40 || (m >= 0xC8 && m <= 0xCE) || m == 0xD0) ? 1 : m; }
 
 // sUserData +0x60: the equipped copies, 16 bytes each - weapon, chest, arms, waist, legs, head, talisman (kWorn =
 // chest); +0xD0: their box indices (u16 each)
@@ -150,10 +158,17 @@ constexpr uint32_t kWeaponWorn = 0x3B8, kWeaponNext = 0x3C8, kModelLookup = G(0x
 // games (0x0209A2A8 in US)
 constexpr uint32_t kSoundLookup = G(0x0209A1F4) + 0xB4;
 bool is_weapon(uint8_t type) { return type >= 7 && type <= 19 && type != 12; }
+bool has_collab_weapons() {
+#if MH3U_JP
+    return true;
+#else
+    return gear3g_weapons();
+#endif
+}
 // models FUN_028464B0 treats as missing (it sets the entry's id to 1 and asks again): never handed to it (the JP
-// game's loader has them all)
+// game's loader has them all, and so has this one with the MH3G Exclusive Gear mod's weapon files)
 bool missing_model(uint8_t type, uint32_t m) {
-    return !kJpGame && ((type == 7 && m == 0x37) || (type == 14 && (m == 0x2E || m == 0x2F)) ||
+    return !has_collab_weapons() && ((type == 7 && m == 0x37) || (type == 14 && (m == 0x2E || m == 0x2F)) ||
                         ((type == 9 || type == 18) && m == 0x33));
 }
 
@@ -983,6 +998,7 @@ uint32_t name_hook(ppc::Context& ctx, uint8_t* base, uint32_t self, uint32_t gro
         const ppc::Context saved = ctx;
         ctx.r[3] = self, ctx.r[4] = group, ctx.r[5] = static_cast<uint32_t>(look_id);
         sub_02141DE0__orig(ctx, base);
+        if (const uint32_t ours = replaced_text(base, group, static_cast<uint32_t>(look_id))) ctx.r[3] = ours;
         look_name = guest_string(base, ctx.r[3]);
         ctx = saved;
     }

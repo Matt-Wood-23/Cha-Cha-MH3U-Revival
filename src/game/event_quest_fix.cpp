@@ -558,6 +558,13 @@ bool env_on(const char* name, bool fallback) {
 
 }  // namespace
 
+#if !MH3U_JP
+const QuestText* jp_quest_text(uint32_t quest) {
+    const auto it = kJpNames.find(quest);
+    return it == kJpNames.end() ? nullptr : &it->second;
+}
+#endif
+
 void register_event_quest_fix(EventQuestFiles files) {
     if (!env_on("MH3U_EVENT_QUEST_FIX", true)) {
         std::printf("event quest fix: off (MH3U_EVENT_QUEST_FIX=0)\n");

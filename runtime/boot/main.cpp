@@ -47,6 +47,7 @@
 #include "item_sets.h"
 #include "soft_keyboard.h"
 #include "lang.h"
+#include "gear3g.h"
 #include "loclac.h"
 #include "mods.h"
 #include "transmog.h"
@@ -522,12 +523,21 @@ int main(int argc, char** argv) {
     if (loclac_dir.empty()) loclac_dir = paths.data / "mods" / "loclac" / "content";
     std::shared_ptr<fs::Tree> loclac_content =
         fs::gated_tree(fs::host_tree(loclac_dir), [] { return game::mod_enabled(game::Mod::LocLac); });
+    // the MH3G Exclusive Gear mod's weapon models (<data>/mods/MH3U_ExclusiveGear/content): files no Western game has, so they
+    // answer whenever they are there
+    stdfs::path gear3g_dir;
+    std::shared_ptr<fs::Tree> gear3g_content;
+#if !MH3U_JP
+    gear3g_dir = game::find_gear3g_weapons(paths.data / "mods");
+    if (!gear3g_dir.empty()) gear3g_content = fs::host_tree(gear3g_dir);
+    game::set_mod_partly_missing(game::Mod::ExclusiveGear, gear3g_dir.empty());  // no weapons: its rows say so
+#endif
     std::shared_ptr<fs::Tree> content_mods;
     if (std::error_code ec; stdfs::is_directory(paths.data / "mods" / "content", ec)) {
         content_mods = fs::host_tree(paths.data / "mods" / "content");
         std::printf("content mods: %s\n", (paths.data / "mods" / "content").string().c_str());
     }
-    fs::OverlayFs vfs = game->make_fs(paths.saves(), std::vector<std::shared_ptr<fs::Tree>>{loclac_content, content_mods});
+    fs::OverlayFs vfs = game->make_fs(paths.saves(), std::vector<std::shared_ptr<fs::Tree>>{loclac_content, content_mods, gear3g_content});
     r.vfs = &vfs;
     os::register_coreinit_fs(r);
     os::register_nn_save(r);
@@ -564,9 +574,15 @@ int main(int argc, char** argv) {
     dlc_content.load_mods();
     settings.texture_packs = game::mod_enabled(game::Mod::TexturePacks);  // MH3U_TEXTURE_PACKS (settings_env)
     game::register_loclac(mem);
+#if !MH3U_JP
+    game::register_gear3g(mem, !gear3g_dir.empty());  // MH3G Exclusive Gear (a mod)
+#endif
     gfx::set_exact_decal_bias(game::mod_enabled(game::Mod::LocLac));
     game::set_mod_listener([](game::Mod m, bool on) {
         if (m == game::Mod::TexturePacks) gfx::set_texture_packs(on);
+#if !MH3U_JP
+        if (m == game::Mod::ExclusiveGear) game::set_gear3g_active(on);
+#endif
         if (m == game::Mod::LocLac) {
             game::set_loclac_active(on);
             gfx::set_exact_decal_bias(on);

@@ -11,7 +11,11 @@
 namespace mh3u::game {
 
 enum class Mod { QuestScaling, AutoCarve, TexturePacks, InstantGathering, InstantCarve, AutoDelivery, KeyQuestMarkers, LocLac,
-                 Transmog, Count };
+                 Transmog,
+#if !MH3U_JP
+                 ExclusiveGear,  // US / EU game only (gear3g.cpp): the Japanese game has this armor
+#endif
+                 Count };
 
 struct ModInfo {
     const char* key;      // mods.ini key
@@ -21,9 +25,10 @@ struct ModInfo {
                           // detail box overflows at ~38)
     bool default_on;      // until mods.ini says otherwise
     bool in_game;         // shown in the field menu's CFG > Mods (false = title-screen DLC > Mods only)
-    // for a mod that needs files of its own (Loc Lac): goal / summary while they are missing (else null)
+    // for a mod with files of its own (Loc Lac; Exclusive Gear's weapons): goal / summary while they are missing (else null)
     const char* missing_goal[2];
     const char* missing_summary;
+    const char* short_name;  // CFG > Mods row when name is too wide for it (over ~17 characters), else null
 };
 
 const ModInfo& mod_info(Mod m);
@@ -34,6 +39,10 @@ void set_mod_enabled(Mod m, bool on);
 // missing_summary. Set before the switches are loaded.
 void set_mod_files_missing(Mod m, bool missing);
 bool mod_files_missing(Mod m);
+// A mod that works without its files, only with less (Exclusive Gear: armor, no weapons): it can still be switched on,
+// but its rows show missing_goal / missing_summary too.
+void set_mod_partly_missing(Mod m, bool missing);
+bool mod_shows_missing(Mod m);  // either kind: show missing_goal / missing_summary
 // Told of every switch (from set_mod_enabled, any thread): mods that act from outside the game code (Texture Packs).
 void set_mod_listener(std::function<void(Mod, bool)> listener);
 

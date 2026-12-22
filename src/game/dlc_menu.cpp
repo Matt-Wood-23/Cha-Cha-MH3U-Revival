@@ -40,7 +40,7 @@ constexpr uint32_t kPadBack = 0x40, kPadX = 0x100, kPadY = 0x200;
 constexpr uint32_t kMenu = 9, kMenuChosen = 10, kMenuInit = 7, kEventList = 0x21, kList = 0x2A, kListLeft = 0x2D;
 constexpr uint32_t kSoundBack = 0xE;  // FUN_020BFD88 id, as the DLC Menu plays it
 constexpr uint32_t kGroup = 0x95;                          // GUI\font\dlc\DLC
-constexpr uint32_t kFirstModQuest = 20990;                 // the Mods list's rows are "quests" 20990...: the
+constexpr uint32_t kFirstModQuest = 20980;                 // the Mods list's rows are "quests" 20980...: the
 constexpr uint32_t kTextureDump = kFirstModQuest + static_cast<uint32_t>(Mod::Count);  // switches, then Texture Dump
 constexpr uint32_t kModRows = static_cast<uint32_t>(Mod::Count) + 1;  // the Mods list's rows: the switches + Texture Dump
 constexpr uint32_t kListLoad = 0x29, kCancelling = 0x35;                       // the list (re)made from its file
@@ -148,7 +148,7 @@ void clear_our_slots(uint8_t* base, uint32_t self) {
     if (!slots) return;
     for (uint32_t i = 0; i < 60 + 20; ++i) {
         const uint32_t slot = slots + (i < 60 ? i * 0x2010 : 0x783C0 + (i - 60) * 0x2010);
-        if (read_cstr(base, slot).rfind("q_2099", 0) != 0) continue;
+        if (read_cstr(base, slot).rfind("q_" + std::to_string(kTextureDump), 0) != 0) continue;
         std::printf("dlc menu: %s taken out of the save's slots\n", read_cstr(base, slot).c_str());
         for (uint32_t k = 0; k < 0x2010; k += 4) ppc::st32(base, slot + k, 0);
     }

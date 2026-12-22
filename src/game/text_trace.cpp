@@ -56,15 +56,18 @@ TextHook g_hook;  // set_text_hook (set once, at registration)
 PPC_FUNC(get_text) {
     const uint32_t self = ctx.r[3], group = ctx.r[4], index = ctx.r[5], caller = static_cast<uint32_t>(ctx.lr);
     sub_02141DE0__orig(ctx, base);
-    if (g_hook)
-        if (const uint32_t s = g_hook(ctx, base, self, group, index, caller, ctx.r[3])) ctx.r[3] = s;
     {
         std::lock_guard g(g_m);
         auto it = g_replace.find({group, index, caller});
         if (it == g_replace.end()) it = g_replace.find({group, index, 0u});
         if (it != g_replace.end())
             if (const uint32_t s = guest_text(it->second, base)) ctx.r[3] = s;
+    }
+    if (g_hook)
+        if (const uint32_t s = g_hook(ctx, base, self, group, index, caller, ctx.r[3])) ctx.r[3] = s;
+    {
         if (index < g_first || index > g_last || (g_group >= 0 && group != static_cast<uint32_t>(g_group))) return;
+        std::lock_guard g(g_m);
         if (!g_seen.emplace(group, index, caller).second) return;
     }
     std::string text;
@@ -115,6 +118,12 @@ void set_text(uint32_t group, uint32_t index, const std::string& utf8, uint32_t 
 void clear_text(uint32_t group, uint32_t index, uint32_t caller) {
     std::lock_guard g(g_m);
     g_replace.erase({group, index, caller});
+}
+
+uint32_t replaced_text(uint8_t* base, uint32_t group, uint32_t index) {
+    std::lock_guard g(g_m);
+    const auto it = g_replace.find({group, index, 0u});
+    return it == g_replace.end() ? 0 : guest_text(it->second, base);
 }
 
 void set_text_hook(TextHook hook) {

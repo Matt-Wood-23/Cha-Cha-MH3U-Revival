@@ -37,7 +37,7 @@ client and points it at the server, so you share Gathering Halls, rooms, chat an
 update v32) as described in its README.txt, and choose **Network Mode** in game. The zip is set up for the official server.
 
 **The Japanese game (Cha-Cha JP):** a second build, recompiled from **Monster Hunter 3 (tri-) G HD Ver.** (Japanese,
-update v96): `Cha-Cha-JP.exe`, its own zip (`MH3U_ChaCha_JP.zip` in [Releases](../../releases/latest)) and data folder
+update v96): `Cha-Cha-JP.exe`, its own zip (`Cha-Cha-JP-<version>-windows-x64.zip` in [Releases](../../releases/latest)) and data folder
 (`%APPDATA%\Cha-Cha-JP` when not portable). It plays online with the US and European games, event quests included (a
 Western host's quest shows in English). The MH3U Revival launcher installs either build. To build it: CMake
 `-DMH3U_JP=ON` with the Japanese executable in `extracted/0005000e10104d00_v96/code/` (the recompiler's config is
@@ -142,7 +142,8 @@ not an emulator, and there is no emulator code in it.
 | **Auto Delivery** | Delivery goals are handed in as soon as your pouch holds enough (eggs and other carried items still go to camp). | Off |
 | **Key Quest Markers** | A star on key and urgent quests: gold while you still need them, grey once cleared. | Off |
 | **Loc Lac City** | Port Tanzia becomes Loc Lac City from Monster Hunter Tri. Its files are a separate download, [see below](#loc-lac-city). | Off |
-| **Transmog** | Wear the look of other armor (and of a weapon of your weapon's type) with the stats of your own. Pick the look at the item box: **Manage Equipment → Transmog**; **Change Appearance → Change Armor Pigment** colours it. Online, Cha-Cha players and Cemu players with the [Transmog pack](https://github.com/Matt-Wood-23/mh3u-revival/releases/latest) see it. | Off |
+| **Transmog** | Wear the look of other armor (and of a weapon of your weapon's type) with the stats of your own. Pick the look at the item box: **Manage Equipment → Transmog**; **Change Appearance → Change Armor Pigment** colours it. Online, Cha-Cha players and Cemu players with the [Transmog pack](https://github.com/Matt-Wood-23/mh3u-revival/blob/main/docs/PLAYING.md#transmog-optional) see it. | Off |
+| **MH3G Exclusive Gear** | US and European game: 47 armor pieces that only the Japanese game let you forge, at the Smithy with English names. Each set needs a ticket, and with the mod on **DLC → Official → Quests** lists the quests that give them, made from your own game files. The seven collab weapons are a separate download: the weapons zip from [MH3G Exclusive Gear](https://github.com/Matt-Wood-23/mh3g-exclusive-gear/releases), extracted into the `mods` folder ([details](docs/mods.md)). Online, players without the mod see plain gear instead. | On |
 
 Switch them in the main menu's **DLC → Mods** or in the in-game menu's **CFG → Mods**, also on a quest. Loc Lac City
 is the exception: it is switched in **DLC → Mods** only, before you enter Port Tanzia.
@@ -203,7 +204,7 @@ You don't have to go back to the title screen to change anything:
 | **Display Settings** | Display Mode (windowed, borderless, fullscreen), Window Size, Internal Resolution, Scaling (smooth or sharp), Aspect Ratio (16:9, Fit Screen up to 21:9, 21:9), Frame Rate Limit, VSync |
 | **Graphics Settings** | Look (Original or Tri), Bloom, Depth of Field, Ambient Occlusion, Global Illumination, Reflections, Vignette |
 | **Camera Settings** | Modern Camera (on / off), Camera Distance (the game's own up to 200 %) |
-| **Mods** | Quest Scaling, Auto Carve, Texture Packs, Instant Gathering, Instant Carve, Auto Delivery, Key Quest Markers, Transmog |
+| **Mods** | Quest Scaling, Auto Carve, Texture Packs, Instant Gathering, Instant Carve, Auto Delivery, Key Quest Markers, Transmog, MH3G Exclusive Gear (US / EU) |
 
 Left / right (or a click on a value) changes it, and it is saved at once; most changes show straight away, while
 Internal Resolution, Aspect Ratio, Frame Rate Limit and VSync apply the next time you start. **B** goes back. Display and Graphics

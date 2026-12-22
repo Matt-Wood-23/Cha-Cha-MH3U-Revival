@@ -2,6 +2,8 @@
 #pragma once
 
 #include <cstdint>
+#include <array>
+#include <cstdint>
 #include <functional>
 #include <string>
 #include <vector>
@@ -15,5 +17,12 @@ struct EventQuestFiles {
 };
 
 void register_event_quest_fix(EventQuestFiles files);
+
+// Our English for a Japanese event quest whose Western copy is a DUMMY placeholder (US / EU build): name, objective,
+// sub objective, failure, client, description; null for any other number.
+using QuestText = std::array<const char*, 6>;
+#if !MH3U_JP
+const QuestText* jp_quest_text(uint32_t quest);
+#endif
 
 }  // namespace mh3u::game

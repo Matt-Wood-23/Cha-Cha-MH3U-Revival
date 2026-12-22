@@ -1,5 +1,7 @@
 #include "mods.h"
 
+#include "game_addr.h"
+
 #include <atomic>
 #include <cstdio>
 
@@ -38,13 +40,26 @@ const ModInfo kInfo[kCount] = {
     {"transmog", "Transmog",
      {"Wear the look of other gear", "with the stats of your own."},
      "Switch it on, then at the item\nbox choose Manage Equipment,\nTransmog: armor (or a weapon\nof your weapon's type) equipped\nthere becomes your look, and\nyour real gear goes back on.\nOthers online see the look too.", false, true},
+#if !MH3U_JP
+    {"exclusive_gear", "MH3G Exclusive Gear",
+     {"Armor and weapons of the Japanese", "game at the Smithy."},
+     "Brings back the gear that only\nthe Japanese game let you\nforge. Each set needs a ticket:\nwith this on, DLC > Official\nlists the quests that give them.\nOthers online see plain gear\nunless they have this mod too.", true, true,
+     {"Armor only. The weapons are an", "optional extra: DLC > Mods."},
+     "Adds the armor only the\nJapanese game let you forge.\nDLC > Official has its ticket\nquests. The weapons are a\nseparate download: extract that\nzip into the data/mods folder,\nthen restart Cha-Cha.",
+     "Exclusive Gear"},
+#endif
 };
 
 std::atomic<bool> g_on[kCount] = {kInfo[0].default_on, kInfo[1].default_on, kInfo[2].default_on, kInfo[3].default_on,
                                   kInfo[4].default_on, kInfo[5].default_on, kInfo[6].default_on, kInfo[7].default_on,
-                                  kInfo[8].default_on};
-static_assert(kCount == 9, "g_on: one default per mod");
+                                  kInfo[8].default_on,
+#if !MH3U_JP
+                                  kInfo[9].default_on,
+#endif
+};
+static_assert(kCount == (kJpGame ? 9 : 10), "g_on: one default per mod");
 std::atomic<bool> g_missing[kCount] = {};
+std::atomic<bool> g_partly[kCount] = {};
 std::function<void(Mod, bool)> g_listener;
 
 }  // namespace
@@ -52,6 +67,10 @@ std::function<void(Mod, bool)> g_listener;
 const ModInfo& mod_info(Mod m) { return kInfo[static_cast<int>(m)]; }
 bool mod_enabled(Mod m) { return g_on[static_cast<int>(m)].load(std::memory_order_relaxed); }
 bool mod_files_missing(Mod m) { return g_missing[static_cast<int>(m)].load(std::memory_order_relaxed); }
+void set_mod_partly_missing(Mod m, bool missing) { g_partly[static_cast<int>(m)].store(missing, std::memory_order_relaxed); }
+bool mod_shows_missing(Mod m) {
+    return mod_info(m).missing_summary && (mod_files_missing(m) || g_partly[static_cast<int>(m)].load(std::memory_order_relaxed));
+}
 void set_mod_files_missing(Mod m, bool missing) {
     g_missing[static_cast<int>(m)].store(missing, std::memory_order_relaxed);
     if (missing && mod_enabled(m)) set_mod_enabled(m, false);
