@@ -13,3 +13,14 @@
 0x02AFC748 cGUIObjTexture::draw? # src/game/widescreen.cpp: as above
 0x02AFDC60 cGUIObjTextureSet::draw? # src/game/widescreen.cpp: as above
 0x02B00C44 cGUIObjMessage::draw? # src/game/widescreen.cpp: addi r4 = the text's matrix; region shift
+0x02AE8908 cGUIInstMessage::draw? # src/game/widescreen.cpp: addi r4 = the text's matrix (r28 + 0x10); the scope's rounds
+0x0252FB08 monsterTurn? # src/game/monster_turns.cpp: fdivs f13 = the turn per update of Duramboros 7/9 + 7/13
+0x0252FDCC monsterTurn? # src/game/monster_turns.cpp: fdivs f0 = the first turn per update of Duramboros 7/10
+0x0252FE30 monsterTurn? # src/game/monster_turns.cpp: fdivs f12 = the second turn per update of Duramboros 7/10
+0x02533D50 monsterTurn? # src/game/monster_turns.cpp: fdivs f10 = the last turn per update of Duramboros 7/32 (divides by the frame time)
+0x023D0B3C monsterTurn? # src/game/monster_turns.cpp: addi r0 = yaw + 0xFF, Black Diablos 7/22 + 7/23
+0x023D0B68 monsterTurn? # src/game/monster_turns.cpp: addi r0 = yaw - 0xFF, Black Diablos 7/24 + 7/25
+0x023D0B94 monsterTurn? # src/game/monster_turns.cpp: addi r0 = yaw + 0x1FE, Diablos 7/26 + 7/27
+0x023D0BC0 monsterTurn? # src/game/monster_turns.cpp: addi r0 = yaw - 0x1FE, Diablos 7/28 + 7/29
+0x02517D04 monsterTurn? # src/game/monster_turns.cpp: addi r5 = yaw - 0x5F8, Lagombi 2/39
+0x02517D14 monsterTurn? # src/game/monster_turns.cpp: addi r5 = yaw + 0x5F9, Lagombi 2/42

@@ -106,6 +106,13 @@ Every mod is also in the pause menu's CFG tab > Mods (On / Off), on quests too: 
   "Armor only. The weapons are an optional extra" (DLC > Mods says where they go), and one you already have is an iron one in your hands (equip it
   again once the files are there). Players without the files see iron weapons. Code: `src/game/gear3g.cpp`,
   `config/patches/gear3g.txt`, `config/patches/gear3g_weapons.txt`.
+- **MH3G Weapon Looks** (off by default; US and EU game): 19 weapons have another look and name in the West than in the
+  Japanese game, on the same stats. This shows the Japanese ones, with names and descriptions in English: Tenebra is
+  Tessaiga, Bushido the Ultrahard Blades, Majestic Scepter Crazy D. The 16 model files are only in the Japanese game;
+  they come with the same weapons zip as above and are looked for in the same places at start. Without all of them the
+  mod stays off and its row says so. Switching it changes the weapon in your hands at once. It works both ways
+  online: you see every weapon your way, and others see it theirs. Code: `src/game/gear3g.cpp`,
+  `config/patches/gear3g_looks.txt`.
 - **Texture Dump** is not a row but the list's button bar, **X Texture Dump** (Y or a click on it does the same).
   Say Yes, and the game's download screen shows the dump of every texture of the game going (its bar and sounds);
   Cancel download (B or a click) stops it. Files go to `<data>/texture_dump` as

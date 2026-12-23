@@ -14,6 +14,7 @@ enum class Mod { QuestScaling, AutoCarve, TexturePacks, InstantGathering, Instan
                  Transmog,
 #if !MH3U_JP
                  ExclusiveGear,  // US / EU game only (gear3g.cpp): the Japanese game has this armor
+                 WeaponLooks,    // the same: the Japanese looks of weapons the West changed
 #endif
                  Count };
 
@@ -25,7 +26,7 @@ struct ModInfo {
                           // detail box overflows at ~38)
     bool default_on;      // until mods.ini says otherwise
     bool in_game;         // shown in the field menu's CFG > Mods (false = title-screen DLC > Mods only)
-    // for a mod with files of its own (Loc Lac; Exclusive Gear's weapons): goal / summary while they are missing (else null)
+    // for a mod with files of its own (Loc Lac; Weapon Looks; Exclusive Gear's weapons): goal / summary while they are missing (else null)
     const char* missing_goal[2];
     const char* missing_summary;
     const char* short_name;  // CFG > Mods row when name is too wide for it (over ~17 characters), else null

@@ -35,8 +35,9 @@
 //   length]); on a Western record the other four strings of each field are read and dropped (English kept).
 //   0x02059CD4 the board summary from wire order, from 0x0224EB84: a Western summary (number at +0x96, not +0x1E) is
 //   rewritten into the JP layout (one name, the first objective, the six u16 moved).
-//   0x02D637A8 a heap getter; FUN_02165630 (the quest table, once at boot) calls it at 0x021657D8 right after its loop
-//   over quest\quest has filled the table (this+0x48) and the count (0x10314A40). There the list quest\revival and its
+//   0x02D637A8 a heap getter; FUN_02165630 (the quest table) calls it at 0x021657D8 right after its loop
+//   over quest\quest has filled the table (this+0x48) and the count (0x10314A40), every time it builds the table (at
+//   the save load and again after a quest: the game frees it in between). There the list quest\revival and its
 //   q_NNNNN quests are loaded too, loose files (<data>/mods/content/nativeCafe/quest/revival.list and q_NNNNN.quest,
 //   JP layout, written by the launcher) into a bigger table, before the code after the call reads the count.
 //
@@ -56,6 +57,7 @@
 #include <vector>
 
 #include "functions.h"
+#include "originals.h"
 
 namespace mh3u::game {
 namespace {
@@ -423,7 +425,6 @@ struct Record {
     uint32_t reader = 0;
     bool west = false;
 } g_record;
-bool g_table_done = false;
 
 PPC_FUNC(stream_read) {
     const uint32_t lr = ctx.lr;
@@ -538,10 +539,7 @@ void add_revival_quests(ppc::Context& ctx, uint8_t* base, uint32_t self) {
 }
 
 PPC_FUNC(quest_table_heap) {
-    if (ctx.lr == kTableCall && !g_table_done) {
-        g_table_done = true;
-        add_revival_quests(ctx, base, ctx.r[31]);
-    }
+    if (ctx.lr == kTableCall) add_revival_quests(ctx, base, ctx.r[31]);
     sub_02D637A8__orig(ctx, base);
 }
 

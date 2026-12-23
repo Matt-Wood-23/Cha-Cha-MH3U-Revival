@@ -32,6 +32,8 @@
 #include "hud_timers.h"
 #include "preview_turn.h"
 #include "alatreon_turn.h"
+#include "monster_notice.h"
+#include "monster_turns.h"
 #include "widescreen.h"
 #include "event_quest_fix.h"
 #include "frame_limit.h"
@@ -526,18 +528,22 @@ int main(int argc, char** argv) {
     // the MH3G Exclusive Gear mod's weapon models (<data>/mods/MH3U_ExclusiveGear/content): files no Western game has, so they
     // answer whenever they are there
     stdfs::path gear3g_dir;
-    std::shared_ptr<fs::Tree> gear3g_content;
+    std::shared_ptr<fs::Tree> gear3g_content, looks_content;
 #if !MH3U_JP
     gear3g_dir = game::find_gear3g_weapons(paths.data / "mods");
     if (!gear3g_dir.empty()) gear3g_content = fs::host_tree(gear3g_dir);
     game::set_mod_partly_missing(game::Mod::ExclusiveGear, gear3g_dir.empty());  // no weapons: its rows say so
+    // MH3G Weapon Looks: 16 more of them, usually in the same folder
+    const stdfs::path looks_dir = game::find_gear3g_looks(paths.data / "mods");
+    if (!looks_dir.empty() && looks_dir != gear3g_dir) looks_content = fs::host_tree(looks_dir);
+    game::set_mod_files_missing(game::Mod::WeaponLooks, looks_dir.empty());
 #endif
     std::shared_ptr<fs::Tree> content_mods;
     if (std::error_code ec; stdfs::is_directory(paths.data / "mods" / "content", ec)) {
         content_mods = fs::host_tree(paths.data / "mods" / "content");
         std::printf("content mods: %s\n", (paths.data / "mods" / "content").string().c_str());
     }
-    fs::OverlayFs vfs = game->make_fs(paths.saves(), std::vector<std::shared_ptr<fs::Tree>>{loclac_content, content_mods, gear3g_content});
+    fs::OverlayFs vfs = game->make_fs(paths.saves(), std::vector<std::shared_ptr<fs::Tree>>{loclac_content, content_mods, gear3g_content, looks_content});
     r.vfs = &vfs;
     os::register_coreinit_fs(r);
     os::register_nn_save(r);
@@ -582,6 +588,7 @@ int main(int argc, char** argv) {
         if (m == game::Mod::TexturePacks) gfx::set_texture_packs(on);
 #if !MH3U_JP
         if (m == game::Mod::ExclusiveGear) game::set_gear3g_active(on);
+        if (m == game::Mod::WeaponLooks) game::set_gear3g_looks_active(on);
 #endif
         if (m == game::Mod::LocLac) {
             game::set_loclac_active(on);
@@ -644,6 +651,8 @@ int main(int argc, char** argv) {
     game::register_hud_timers();    // the low-air beep and the HUD gauges' small timers on the 30 Hz tick, not per frame
     game::register_preview_turn();  // turning your hunter in the item box's and Smithy's previews by the frame time, not per frame
     game::register_alatreon_turn(); // Alatreon's running turn by the frame time, not per frame
+    game::register_monster_turns(); // Duramboros, Black Diablos and Lagombi turns by the frame time, not per frame
+    game::register_monster_notice(); // monsters notice hunters and lose interest as fast as at 30 FPS
     game::register_widescreen();    // Aspect Ratio: the camera, HUD layouts and name tags of a wider picture
     // the other version's event quests readable (JP build: also the revival's event quests at boot)
     game::register_event_quest_fix({[&vfs](const std::string& dir) {

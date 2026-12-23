@@ -110,6 +110,8 @@
 0x02199424 sUserData::canWear? # us 0x02198BEC; src/game/transmog.cpp: (this, hunter data, armor entry) -> 1 if the piece is for the hunter's gender and weapon class; while picking a Transmog look only the gender counts
 0x021CE2D8 smithyPreviewTurn? # us 0x021CDB24; src/game/preview_turn.cpp: (menu, uPlayer) once a frame in the Smithy's equipment display: the left stick turns the hunter 0x400 a frame (pad +0xB4); the step scaled by the frame time
 0x021F1224 previewTurn? # us 0x021F0C34; src/game/preview_turn.cpp: (menu, uPlayer) once a frame in the item box's previews: the left stick turns the hunter 0x400 a frame; the step scaled by the frame time
+0x025AA0A4 uEnemy::noticeMeters? # us 0x025A9CC4; src/game/monster_notice.cpp: (monster) once per update: the noticing meters S+0x3DC / +0x3EC, += (int)(rate * step * 0.5); run on a 30 Hz tick so small rates aren't cut to 0
+0x025AADB4 uEnemy::attentionScores? # us 0x025AA9D4; src/game/monster_notice.cpp: (monster) once per update: the attention scores S+0x340.., the same arithmetic; run on the same 30 Hz tick
 # JP only:
 0x02D93868 MtStream::read? # src/game/event_quest_fix.cpp: called from rQuestData::vf10 (0x02076B10) for a text field: on a Western record the other four languages are read and dropped (Event Quest Fix, JP)
 0x02D637A8 heapOf? # src/game/event_quest_fix.cpp: called from 0x021657D8 after the boot quest table is filled: the revival's event quests (quest\revival) are added to it (Event Quest Fix, JP)

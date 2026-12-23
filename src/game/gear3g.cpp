@@ -25,14 +25,22 @@
 //     quests whole, only named DUMMY, and MonHun Club's as "Flooded Forest Free-for-all" (its ticket is "Captain's
 //     IOU" in the West). The other three became Western quests with another reward: a copy of each gets a number of
 //     its own and the ticket back as its first and last main reward.
+//
+// MH3G Weapon Looks (a mod of its own, off by default): 21 more weapon records are the same in both games but for the
+// model number (byte 1): the West gave those weapons its own looks (models 100 and up) and names (FUN_0213DB30 sends
+// their ids, "DUMMY", to entries at the end of the table). The patch set "gear3g_looks" puts the Japanese numbers back
+// and kLookTexts the Japanese names, in our own English. The 16 model files are only in the Japanese game: without all of
+// them the mod stays off (set_mod_files_missing). Every player's game looks up the model by weapon id, so others see
+// their own version.
 #include "gear3g.h"
 
 #if !MH3U_JP
 
 #include <array>
+#include <atomic>
 #include <cstdio>
 #include <cstring>
-#include <iterator>
+#include <initializer_list>
 #include <system_error>
 
 #include "event_quest_fix.h"
@@ -130,7 +138,33 @@ constexpr Text kWeaponTexts[] = {
     {kDb, 124, "Buccaneer J Edge", "Twin blades of the pirate who\r\nunited the seven seas. The gold\r\nskull's glare steals the soul."},
 };
 
-PatchRuntime g_runtime, g_weapons;
+// MH3G Weapon Looks: the Japanese names (GS, SnS, Hammer, LS, Switch Axe, Lance, Gunlance, DB, Hunting Horn). Gunlances 110
+// and 112 are unused records in both games: they get the model like the rest, but have no name in either.
+constexpr uint32_t kSns = 0x09, kAxe = 0x0C, kLance = 0x0D, kGl = 0x10, kHorn = 0x13;
+constexpr Text kLookTexts[] = {
+    {kGs, 133, "True Roaring Cleaver", "The ultimate sword. It rends the\r\nsky, splits the earth and cuts\r\nroars short. All dragons bow."},
+    {kGs, 134, "Captain J Blade", "A sword that seals the power of\r\na legendary pirate. Ambition is\r\nset free as its left eye glows."},
+    {kGs, 135, "Outlaw's Last Stand", "Carved with the life of a man who\r\nkept his honor even in death. Its\r\nscars are a mark of pride."},
+    {kSns, 140, "Thunder Corodrite", "Seals the power of a dragon. Its\r\nshining gold whiskers are said to\r\ncall sky-splitting thunder."},
+    {kHammer, 134, "Crazy D", "Power: A        Speed: A\r\nRange: D        Stamina: B\r\nPrecision: B    Potential: C"},
+    {kLance, 144, "Brain Fox", "Prototype of a new weapon being\r\nmade in a distant land. It is not\r\nfinished, so it is a Lance."},
+    {kLance, 145, "Hundred Foxes", "A special unit's prototype from a\r\ndistant land. It is not finished,\r\nso it is used as a Lance."},
+    {kLs, 110, "Tessaiga", "A mystic great blade said to fell\r\na hundred monsters in one swing.\r\nA strange crest marks its edge."},
+    {kLs, 111, "Tessaiga D", "A mystic great blade said to fell\r\na hundred monsters in one swing.\r\nA strange crest marks its edge."},
+    {kLs, 112, "Lightning Works", "An amber blade from a workshop\r\nabroad. It binds a thousand bolts\r\nand makes lightning its edge."},
+    {kAxe, 112, "Pirate J Axe", "Flag of the pirate who united the\r\nseven seas. A soul sleeps in the\r\nleft eye of this proud axe."},
+    {kAxe, 113, "Slash Fox", "A magazine's special order. Turns\r\nfreely from sword to axe, with a\r\nnoble golden fox in relief."},
+    {kGl, 109, "Silver Crown", "A magazine's special order. Its\r\nshining silver blade is cold and\r\nsharp, and closes in on a story."},
+    {kGl, 111, "Gold Crown", "A magazine's special order. Its\r\nshining gold blade brings the\r\nlatest news like a lightning bolt."},
+    {kGl, 113, "Platinum Crown", "A magazine's special order. Its\r\nwhite blade twinkles like a star\r\nand looks to the future."},
+    {kGl, 114, "Voltic Works", "A forked Gunlance from a workshop\r\nabroad. Each swing is a thousand\r\nbolts, a rain of lightning."},
+    {kDb, 125, "Ultrahard Blades", "Keen and tough twin blades forged\r\nfrom ultrahard steel. Perfect for\r\ncutting down giant creatures."},
+    {kHorn, 100, "Blitz Works", "A most unusual horn from a\r\nworkshop abroad. Its eerie tones\r\nstrike the heart like lightning."},
+    {kHorn, 101, "Giga Blitz Works", "A most unusual horn from a\r\nworkshop abroad. Its eerie tones\r\nstrike the heart like lightning."},
+};
+
+PatchRuntime g_runtime, g_weapons, g_looks;
+std::atomic<uint32_t> g_looks_switched{0};
 bool g_weapon_files = false;
 
 template <size_t N>
@@ -259,24 +293,63 @@ void set_gear3g_active(bool on) {
 
 bool gear3g_weapons() { return g_weapons.initialized() && g_weapons.active(); }
 
-std::filesystem::path find_gear3g_weapons(const std::filesystem::path& mods_dir) {
-    constexpr const char* kFiles[] = {"w00/w00_55.arc", "w02/w02_51.arc", "w07/w07_46.arc", "w07/w07_47.arc", "w11/w11_51.arc"};
+namespace {
+// The first of the two folders for them that has all of `files` (under nativeCafe/arc/weapon/mod), or none
+std::filesystem::path find_models(const std::filesystem::path& mods_dir, std::initializer_list<const char*> files, const char* what) {
     for (const std::filesystem::path& dir : {mods_dir / "MH3U_ExclusiveGear" / "content", mods_dir / "content"}) {
         size_t found = 0;
-        for (const char* f : kFiles) {
+        for (const char* f : files) {
             std::error_code ec;
             if (std::filesystem::is_regular_file(dir / "nativeCafe" / "arc" / "weapon" / "mod" / f, ec)) ++found;
         }
-        if (found == std::size(kFiles)) return dir;
-        if (found) std::printf("gear3g: only %zu of the 5 weapon files in %s: the weapons stay hidden\n", found, dir.string().c_str());
+        if (found == files.size()) return dir;
+        if (found) std::printf("gear3g: only %zu of the %zu %s files in %s: not used\n", found, files.size(), what, dir.string().c_str());
     }
     return {};
+}
+}  // namespace
+
+std::filesystem::path find_gear3g_weapons(const std::filesystem::path& mods_dir) {
+    return find_models(mods_dir, {"w00/w00_55.arc", "w02/w02_51.arc", "w07/w07_46.arc", "w07/w07_47.arc", "w11/w11_51.arc"}, "weapon");
+}
+
+std::filesystem::path find_gear3g_looks(const std::filesystem::path& mods_dir) {
+    return find_models(mods_dir, {"w00/w00_56.arc", "w00/w00_57.arc", "w00/w00_58.arc", "w01/w01_53.arc", "w02/w02_52.arc",
+                                  "w03/w03_23.arc", "w07/w07_08.arc", "w07/w07_09.arc", "w08/w08_11.arc", "w08/w08_41.arc",
+                                  "w09/w09_43.arc", "w09/w09_44.arc", "w09/w09_45.arc", "w09/w09_46.arc", "w11/w11_52.arc",
+                                  "w12/w12_38.arc"}, "weapon look");
+}
+
+bool gear3g_look_weapon(uint8_t type, uint16_t id) {
+    switch (type) {  // the ids of config/patches/gear3g_looks.txt
+        case 7: return id >= 133 && id <= 135;
+        case 8: return id == 140;
+        case 9: return id == 134;
+        case 10: return id == 144 || id == 145;
+        case 14: return id >= 110 && id <= 112;
+        case 15: return id == 112 || id == 113;
+        case 16: return id >= 109 && id <= 114;
+        case 18: return id == 125;
+        case 19: return id == 100 || id == 101;
+        default: return false;
+    }
+}
+
+uint32_t gear3g_looks_switched() { return g_looks_switched.load(); }
+
+void set_gear3g_looks_active(bool on) {
+    if (!g_looks.initialized() || g_looks.active() == on) return;
+    g_looks.set_active(on);
+    set_texts(kLookTexts, on);
+    g_looks_switched.fetch_add(1);
+    std::printf("gear3g: weapon looks %s\n", on ? "on" : "off");
 }
 
 void register_gear3g(core::GuestMemory& mem, bool weapon_files) {
     g_weapon_files = weapon_files && g_weapons.init(ppc::find_patch_set("gear3g_weapons"), mem);
     if (!g_runtime.init(ppc::find_patch_set("gear3g"), mem)) return;
     set_gear3g_active(mod_enabled(Mod::ExclusiveGear));
+    if (g_looks.init(ppc::find_patch_set("gear3g_looks"), mem)) set_gear3g_looks_active(mod_enabled(Mod::WeaponLooks));
 }
 
 }  // namespace mh3u::game

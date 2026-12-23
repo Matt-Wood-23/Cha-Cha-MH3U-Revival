@@ -111,3 +111,5 @@
 0x02198BEC sUserData::canWear? # src/game/transmog.cpp: (this, hunter data, armor entry) -> 1 if the piece is for the hunter's gender and weapon class; while picking a Transmog look only the gender counts
 0x021CDB24 smithyPreviewTurn? # src/game/preview_turn.cpp: (menu, uPlayer) once a frame in the Smithy's equipment display: the left stick turns the hunter 0x400 a frame (pad +0xB4); the step scaled by the frame time
 0x021F0C34 previewTurn? # src/game/preview_turn.cpp: (menu, uPlayer) once a frame in the item box's previews: the left stick turns the hunter 0x400 a frame; the step scaled by the frame time
+0x025A9CC4 uEnemy::noticeMeters? # src/game/monster_notice.cpp: (monster) once per update: the noticing meters S+0x3DC / +0x3EC, += (int)(rate * step * 0.5); run on a 30 Hz tick so small rates aren't cut to 0
+0x025AA9D4 uEnemy::attentionScores? # src/game/monster_notice.cpp: (monster) once per update: the attention scores S+0x340.., the same arithmetic; run on the same 30 Hz tick

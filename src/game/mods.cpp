@@ -47,6 +47,11 @@ const ModInfo kInfo[kCount] = {
      {"Armor only. The weapons are an", "optional extra: DLC > Mods."},
      "Adds the armor only the\nJapanese game let you forge.\nDLC > Official has its ticket\nquests. The weapons are a\nseparate download: extract that\nzip into the data/mods folder,\nthen restart Cha-Cha.",
      "Exclusive Gear"},
+    {"weapon_looks", "MH3G Weapon Looks",
+     {"Japanese looks and names for", "weapons the West changed."},
+     "The West gave 19 weapons other\nlooks and names. This brings the\nJapanese ones back: Tenebra is\nTessaiga, Bushido the Ultrahard\nBlades. Only you see it, and\nothers with it on.", false, true,
+     {"Not installed: its files are", "missing (see the details)."},
+     "The Japanese weapon models are\nnot installed. Extract the MH3G\nExclusive Gear weapons zip (its\nGitHub release) into the\ndata/mods folder, then restart\nCha-Cha."},
 #endif
 };
 
@@ -54,10 +59,10 @@ std::atomic<bool> g_on[kCount] = {kInfo[0].default_on, kInfo[1].default_on, kInf
                                   kInfo[4].default_on, kInfo[5].default_on, kInfo[6].default_on, kInfo[7].default_on,
                                   kInfo[8].default_on,
 #if !MH3U_JP
-                                  kInfo[9].default_on,
+                                  kInfo[9].default_on, kInfo[10].default_on,
 #endif
 };
-static_assert(kCount == (kJpGame ? 9 : 10), "g_on: one default per mod");
+static_assert(kCount == (kJpGame ? 9 : 11), "g_on: one default per mod");
 std::atomic<bool> g_missing[kCount] = {};
 std::atomic<bool> g_partly[kCount] = {};
 std::function<void(Mod, bool)> g_listener;

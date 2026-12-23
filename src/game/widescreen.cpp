@@ -28,6 +28,9 @@
 //   wide as the 16:9 layout and centred on it is drawn with its matrix's x column scaled by k about x 960 (after the
 //   draws' `addi r4, rObj, 0x10` = the piece's matrix: 0x02AFB53C, 0x02AFC748, 0x02AFDC60), from a copy. Text
 //   (0x02B00C44) only takes the region shift.
+// - The rounds left in the bowgun scope (heavy bowgun siege mode) are text slot 3 of uIDCockpitMess's layout (left
+//   edge), but belong in the scope's frame, which stays centred: that slot's text gets the centring offset back. The
+//   cockpit's texts are cGUIInstMessage objects, which upload their matrix themselves (0x02AE8908), not in 0x02B00C44.
 #include "widescreen.h"
 #include "game_addr.h"
 
@@ -60,18 +63,20 @@ constexpr uint32_t kFullPoly = V(0x02AFB53C, 0x02AFAE74);  // addi r4, r30, 0x10
 constexpr uint32_t kFullTex = V(0x02AFC748, 0x02AFC080);   // addi r4, r27, 0x10    (cGUIObjTexture draw)
 constexpr uint32_t kFullTset = V(0x02AFDC60, 0x02AFD598);  // addi r4, r29, 0x10    (cGUIObjTextureSet draw)
 constexpr uint32_t kFullMsg = V(0x02B00C44, 0x02B0057C);   // addi r4, r30, 0x10    (cGUIObjMessage draw)
+constexpr uint32_t kInstMsg = V(0x02AE8908, 0x02AE8240);   // addi r4, r28, 0x10    (cGUIInstMessage draw)
 
 // Layouts at a screen edge, by the uGUI's vptr (US: the DTI vtable + 0x18; JP: build_pack.py's port_vptr).
 struct Side {
     uint32_t vptr;
     bool right;
 };
+constexpr uint32_t kMess = V(0x100535F4, 0x1005349C);  // uIDCockpitMess
 constexpr Side kSides[] = {
     {V(0x10052D20, 0x10052BC8), true},   // uIDCockpitItem: item bar (bottom right)
     {V(0x10050284, 0x1005012C), true},   // uIDCockpit: bow coating / bowgun ammo panel (left of the item bar)
     {V(0x10054F54, 0x10054DFC), true},   // the monster icon left of the minimap (uIDCockpitMain +0x2F0, no DTI name)
     {V(0x1005D1BC, 0x1005D05C), false},  // uIDLobbyDest: village / hall button prompts (top left)
-    {V(0x100535F4, 0x1005349C), false},  // uIDCockpitMess: names on the party plates (top left), tags over hunters
+    {kMess, false},                      // uIDCockpitMess: names on the party plates (top left), tags over hunters
     {V(0x10055CE4, 0x10055B8C), false},  // uIDCommonChat: chat window (bottom left)
     {V(0x100600B4, 0x1005FF5C), true},   // uIDLobbyPlayerList: hall player list (bottom right)
 };
@@ -100,6 +105,8 @@ thread_local Area g_area;
 // what puts a piece of the layout being drawn back in the centre (layout x; 0 for a centred layout), for overlays
 thread_local float g_centre_back = 0.0f;
 thread_local bool g_overlay = false;
+// uIDCockpitMess's text slot 3, the rounds left in the scope (a cGUIInstMessage; 0 = another layout is being drawn)
+thread_local uint32_t g_scope_text = 0;
 // corner 0 of an ID sprite's quad decides its factor and shift for corners 1..3
 thread_local float g_spr_factor = 1.0f, g_spr_shift = 0.0f;
 // the stretched copy of a piece's matrix the draw uploads (guest memory)
@@ -155,6 +162,8 @@ PPC_FUNC(hud_place) {
             g_centre_back = (s.right ? -960.0f : 960.0f) * (k() - 1.0f);  // the layout draws x at off + x / k
         }
     set_single(ctx, 31, ctx.f[31].ps0 + off);
+    const uint32_t texts = vptr == kMess ? ppc::ld32(base, ctx.r[28] + 0xF8) : 0;  // the layout's text slots
+    g_scope_text = texts ? ppc::ld32(base, texts + 4 * 3) : 0;
     g_area = {};
     for (const Region& r : kRegions)
         if (r.vptr == vptr) g_area = {r.x_min, r.y_min, r.y_max, static_cast<float>(r.edges) * 960.0f * (k() - 1.0f)};
@@ -251,7 +260,8 @@ float area_shift(float x, float y) {
 }
 
 // r4 = a piece's matrix (object + 0x10; 4x4 row-major, x translation at [12]): the draw gets a stretched copy.
-void piece(ppc::Context& ctx, uint8_t* base, bool stretch) {
+// centre = move it from its layout's place at a screen edge back to the centre.
+void piece(ppc::Context& ctx, uint8_t* base, bool stretch, bool centre = false) {
     if (k() == 1.0f) return;
     const uint32_t m = ctx.r[4];
     float s = 1.0f;
@@ -267,9 +277,10 @@ void piece(ppc::Context& ctx, uint8_t* base, bool stretch) {
             probe("piece layout %08x obj %08x cx %.0f w %.0f (m00 %.2f size %.0f anchor %u) y %.0f", g_layout,
                   ppc::ld32(base, m - 0x10), cx, m00 * w, m00, w, (ppc::ld32(base, m + 0x90) >> 28) & 3, ty);
     } else if (g_probe) {
-        probe("text layout %08x obj %08x x %.0f y %.0f", g_layout, ppc::ld32(base, m - 0x10), tx, ty);
+        probe("text layout %08x obj %08x x %.0f y %.0f%s", g_layout, ppc::ld32(base, m - 0x10), tx, ty,
+              centre ? " (scope)" : "");
     }
-    const float shift = g_overlay ? g_centre_back : area_shift(cx, ty);
+    const float shift = g_overlay || centre ? g_centre_back : area_shift(cx, ty);
     if (s == 1.0f && shift == 0.0f) return;
     if (!g_matrix)
         if (core::GuestMemory* gm = core::GuestMemory::current()) g_matrix = gm->alloc_hle(64, 16);
@@ -285,6 +296,9 @@ void piece(ppc::Context& ctx, uint8_t* base, bool stretch) {
 
 PPC_FUNC(full_piece) { piece(ctx, base, true); }
 PPC_FUNC(full_msg) { piece(ctx, base, false); }
+PPC_FUNC(inst_msg) {  // r28 = the text object; only the scope's rounds move
+    if (g_scope_text != 0 && ctx.r[28] == g_scope_text) piece(ctx, base, false, true);
+}
 
 }  // namespace
 
@@ -315,6 +329,7 @@ void register_widescreen() {
     ppc::set_hook(kFullTex, &full_piece);
     ppc::set_hook(kFullTset, &full_piece);
     ppc::set_hook(kFullMsg, &full_msg);
+    ppc::set_hook(kInstMsg, &inst_msg);
 }
 
 }  // namespace mh3u::game

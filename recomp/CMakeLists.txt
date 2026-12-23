@@ -89,7 +89,7 @@ else()
     list(APPEND recomp_patch_deps ${recomp_patch_files})
   endif()
   add_custom_command(
-    OUTPUT ${game_sources} ${MH3U_RECOMP_OUT}/functions.h
+    OUTPUT ${game_sources} ${MH3U_RECOMP_OUT}/functions.h ${MH3U_RECOMP_OUT}/originals.h
     COMMAND recomp_emit ${MH3U_REPO_ROOT} ${MH3U_RECOMP_OUT} ${MH3U_RECOMP_FILES} ${MH3U_RECOMP_ARGS}
     DEPENDS recomp_emit ${MH3U_RECOMP_CONFIG}/functions.csv ${MH3U_RECOMP_CONFIG}/switches.csv ${MH3U_RECOMP_CONFIG}/overrides.txt ${MH3U_RECOMP_CONFIG}/hooks.txt ${recomp_patch_deps}
     COMMENT "Recompiling the game into ${MH3U_RECOMP_OUT}")

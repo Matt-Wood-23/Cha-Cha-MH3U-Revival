@@ -366,6 +366,46 @@ uint32_t weapon_model_of(ppc::Context& ctx, uint8_t* base, uint32_t entry) {
     return m;
 }
 
+// the model of a look's weapon: the one it was picked with, or for a weapon MH3G Weapon Looks changes (gear3g.cpp) the one it
+// has now - the switch or its files can be gone since
+uint32_t look_model(ppc::Context& ctx, uint8_t* base, uint32_t entry, const Weapon& w) {
+#if !MH3U_JP
+    const uint16_t id = static_cast<uint16_t>(w.entry[2] << 8 | w.entry[3]);
+    if (gear3g_look_weapon(w.entry[0], id)) {  // (`entry` = one of its type to ask with; its id is put back)
+        const uint16_t real_id = ppc::ld16(base, entry + 2);
+        ppc::st16(base, entry + 2, id);
+        const uint32_t m = weapon_model_of(ctx, base, entry);
+        ppc::st16(base, entry + 2, real_id);
+        return m;
+    }
+#else
+    (void)ctx, (void)base, (void)entry;
+#endif
+    return w.model;
+}
+
+bool marked(uint8_t* base, uint32_t entry);
+#if !MH3U_JP
+// MH3G Weapon Looks was switched: a hunter with one of its weapons in hand, or as the look, loads the weapon again
+void reload_switched(ppc::Context& ctx, uint8_t* base, uint32_t player) {
+    static std::map<uint32_t, uint32_t> seen;  // hunter -> the switch count its weapon was loaded with (game thread)
+    const uint32_t now = gear3g_looks_switched();
+    const auto [it, fresh] = seen.try_emplace(player, now);
+    if (fresh || it->second == now) return;
+    const uint32_t pad = ppc::ld32(base, player + kPad);
+    if (!pad) return;
+    it->second = now;
+    const uint32_t worn = pad + kWeaponWorn;
+    const uint8_t type = ppc::ld8(base, worn);
+    bool ours = gear3g_look_weapon(type, ppc::ld16(base, worn + 2)) ||
+                (marked(base, worn) && gear3g_look_weapon(type, ppc::ld16(base, worn + kMark) & 0x7FFF));
+    if (const std::optional<Look> l = player == local_player(base) ? look(base) : std::nullopt)
+        if (const auto w = l->weapons.find(type); w != l->weapons.end())
+            ours = ours || gear3g_look_weapon(type, static_cast<uint16_t>(w->second.entry[2] << 8 | w->second.entry[3]));
+    if (ours) equip_weapon(ctx, base, player, worn);
+}
+#endif
+
 void print_look(const std::string& name, const Look& l) {
     std::string weapons;
     for (const auto& [type, w] : l.weapons) weapons += " type " + std::to_string(type) + ":" + std::to_string(w.model);
@@ -717,9 +757,11 @@ PPC_FUNC(weapon_model) {
     const std::optional<Look> l = look(base);
     if (!l) return;
     const auto it = l->weapons.find(type);
-    if (it == l->weapons.end() || missing_model(type, it->second.model)) return;
-    if (g_debug) std::printf("transmog dbg: weapon type %u model %u -> %u\n", type, ctx.r[3], it->second.model);
-    ctx.r[3] = it->second.model;
+    if (it == l->weapons.end()) return;
+    const uint32_t m = look_model(ctx, base, entry, it->second);
+    if (missing_model(type, m)) return;
+    if (g_debug) std::printf("transmog dbg: weapon type %u model %u -> %u\n", type, ctx.r[3], m);
+    ctx.r[3] = m;
 }
 
 // FUN_02198BEC(sUserData, hunter data, entry): may the hunter wear this armor piece. While picking a look (or colouring
@@ -746,6 +788,9 @@ PPC_FUNC(armor_update) {
     sub_02874398__orig(ctx, base);
     debug_blocks(base, player, "armorUpdate out", lr);
     if (!player) return;
+#if !MH3U_JP
+    reload_switched(ctx, base, player);
+#endif
     if (player != local_player(base)) {  // another hunter: a part showing the real piece of a marked entry gets the look
         const uint32_t pad = ppc::ld32(base, player + kPad);
         if (!pad || (ppc::ld16(base, pad + kPending) & 0x1F)) return;

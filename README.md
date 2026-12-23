@@ -144,6 +144,7 @@ not an emulator, and there is no emulator code in it.
 | **Loc Lac City** | Port Tanzia becomes Loc Lac City from Monster Hunter Tri. Its files are a separate download, [see below](#loc-lac-city). | Off |
 | **Transmog** | Wear the look of other armor (and of a weapon of your weapon's type) with the stats of your own. Pick the look at the item box: **Manage Equipment → Transmog**; **Change Appearance → Change Armor Pigment** colours it. Online, Cha-Cha players and Cemu players with the [Transmog pack](https://github.com/Matt-Wood-23/mh3u-revival/blob/main/docs/PLAYING.md#transmog-optional) see it. | Off |
 | **MH3G Exclusive Gear** | US and European game: 47 armor pieces that only the Japanese game let you forge, at the Smithy with English names. Each set needs a ticket, and with the mod on **DLC → Official → Quests** lists the quests that give them, made from your own game files. The seven collab weapons are a separate download: the weapons zip from [MH3G Exclusive Gear](https://github.com/Matt-Wood-23/mh3g-exclusive-gear/releases), extracted into the `mods` folder ([details](docs/mods.md)). Online, players without the mod see plain gear instead. | On |
+| **MH3G Weapon Looks** | US and European game: 19 weapons the West gave another look and name get the Japanese ones back (Tenebra is Tessaiga again). Needs the same weapons download as MH3G Exclusive Gear. Only you see it, and others who have it on. | Off |
 
 Switch them in the main menu's **DLC → Mods** or in the in-game menu's **CFG → Mods**, also on a quest. Loc Lac City
 is the exception: it is switched in **DLC → Mods** only, before you enter Port Tanzia.
@@ -204,7 +205,7 @@ You don't have to go back to the title screen to change anything:
 | **Display Settings** | Display Mode (windowed, borderless, fullscreen), Window Size, Internal Resolution, Scaling (smooth or sharp), Aspect Ratio (16:9, Fit Screen up to 21:9, 21:9), Frame Rate Limit, VSync |
 | **Graphics Settings** | Look (Original or Tri), Bloom, Depth of Field, Ambient Occlusion, Global Illumination, Reflections, Vignette |
 | **Camera Settings** | Modern Camera (on / off), Camera Distance (the game's own up to 200 %) |
-| **Mods** | Quest Scaling, Auto Carve, Texture Packs, Instant Gathering, Instant Carve, Auto Delivery, Key Quest Markers, Transmog, MH3G Exclusive Gear (US / EU) |
+| **Mods** | Quest Scaling, Auto Carve, Texture Packs, Instant Gathering, Instant Carve, Auto Delivery, Key Quest Markers, Transmog, MH3G Exclusive Gear and MH3G Weapon Looks (US / EU) |
 
 Left / right (or a click on a value) changes it, and it is saved at once; most changes show straight away, while
 Internal Resolution, Aspect Ratio, Frame Rate Limit and VSync apply the next time you start. **B** goes back. Display and Graphics

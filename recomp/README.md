@@ -48,7 +48,8 @@ Our own recompiler (decision in `CLAUDE.md`). Pipeline, as it gets built:
   calls the hook registered for that address with `ppc::set_hook` (none registered: nothing happens), with the
   registers as they are there. For patching one value mid-function where an override of the whole function
   (`config/overrides.txt`) cannot reach, e.g. the camera aspect in `src/game/widescreen.cpp`. Branches cannot be hooked.
-- Output (`recomp/out/`): `recomp_00..63.cpp`, `functions.h` (all declarations), `stubs.cpp` (rejected functions →
+- Output (`recomp/out/`): `recomp_00..63.cpp`, `functions.h` (all declarations), `originals.h` (the
+  overridden functions' `__orig`, for `src/`: a new override recompiles one generated file, not all), `stubs.cpp` (rejected functions →
   `unimplemented_function(addr)` with the reason as a comment), `imports.cpp`, `function_table.cpp` (all 88,225
   `{addr, fn}` sorted – for indirect calls), `emit_report.txt`.
 - **Result on the game: all 88,226 functions (88,225 + `.syscall`) emitted – 4,610,269 of 4,610,269 instructions

@@ -7,6 +7,8 @@
 
 #include <cstdint>
 
+#include "originals.h"  // the overridden functions as the game has them: sub_XXXXXXXX__orig
+
 #if MH3U_JP
 #include "jp_symbols.h"
 #endif

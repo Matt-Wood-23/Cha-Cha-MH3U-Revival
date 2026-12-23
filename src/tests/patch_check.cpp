@@ -209,6 +209,11 @@ int main(int argc, char** argv) {
     const ppc::PatchSet* weapons = ppc::find_patch_set("gear3g_weapons");
     CHECK(weapons != nullptr);
     if (weapons) CHECK(weapons->site_count == 13 && weapons->data_write_count == 37 && weapons->cave_size == 0);
+    // MH3G Weapon Looks: the model byte of 21 weapon records, no code
+    const ppc::PatchSet* looks = ppc::find_patch_set("gear3g_looks");
+    CHECK(looks != nullptr);
+    if (looks) CHECK(looks->site_count == 0 && looks->data_write_count == 21 && looks->cave_size == 0);
+    CHECK(!game::mod_info(game::Mod::WeaponLooks).default_on);
     // both patch FUN_0221EDD8, and only the first active set's copy of a function runs: the weapons' comes first and has
     // all of the armor's changes to it
     if (gear && weapons) {
