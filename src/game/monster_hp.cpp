@@ -13,9 +13,15 @@
 //   *(state + 0x8BC) = (int)(base * row[0])            maximum HP
 //   if the current quest has flag 0x100000 or 0x10 (quest data +0x1E4) and sGame+0x1B9 != 1: max HP *= 0.55
 // Current quest data: *(*(sQuest + 0xB050) + 0x3C); its byte +0x24F is the quest rank (sEnemy+0x4284, 0..3).
+//
+// Hunters: byte sGame+0x4C, right after the own seat (+0x4B). The game writes it once per quest, at the quest's start
+// (FUN_0216B068, JP 0x0216BC44): 1 offline, else the number of quest members in the online session's record, the same
+// on every PC. Set before any monster spawns, 0 in port, not touched when someone leaves: a monster that appears later
+// or changes form gets the same share as the first one.
 #include "monster_hp.h"
 #include "game_addr.h"
 
+#include <algorithm>
 #include <cstdio>
 
 #include "functions.h"
@@ -27,9 +33,8 @@ namespace {
 constexpr uint32_t kSQuest = G(0x1031537C), kSGame = G(0x101FDB9C), kSLobby = G(0x103147A0);
 
 // HP for the number of hunters on a hub quest (user's choice 2026-10-28, MH4U-style): 1 -> 0.65 ... 4 -> 1.0 of the
-// game's hub HP. Offline there is always one hunter.
+// game's hub HP.
 constexpr float kHunterScale[4] = {0.65f, 0.80f, 0.90f, 1.0f};
-constexpr int kHunters = 1;
 
 PPC_FUNC(set_max_hp) {
     const uint32_t enemy = ctx.r[3], base_hp = ctx.r[4];
@@ -48,17 +53,18 @@ PPC_FUNC(set_max_hp) {
     const uint32_t game = ppc::ld32(base, kSGame);
     const uint32_t row = ppc::ld8(base, state + 0x8E8);
     const uint32_t village = game ? ppc::ld8(base, game + 0x1B9) : 1;
+    const uint32_t hunters = std::clamp<uint32_t>(game ? ppc::ld8(base, game + 0x4C) : 1, 1, 4);
     // a hub quest (sGame+0x1B9 is 1 in the village, 0 in Port Tanzia) the game has not already reduced (x0.55 for
     // flags 0x100000 / 0x10 there): scaled for the hunters
     const bool reduced = (flags & 0x100010) != 0;
     uint32_t hp = game_hp;
     if (village != 1 && !reduced && mod_enabled(Mod::QuestScaling)) {
-        hp = static_cast<uint32_t>(static_cast<float>(game_hp) * kHunterScale[kHunters - 1]);
+        hp = static_cast<uint32_t>(static_cast<float>(game_hp) * kHunterScale[hunters - 1]);
         if (hp < 1) hp = 1;
         ppc::st32(base, state + 0x8BC, hp);
     }
-    std::printf("monster hp: em%03u base %u -> %u -> %u (stat row %u; quest %u rank %u flags %08X sGame+1B9 %u)\n",
-                ppc::ld8(base, enemy + 0xE33), base_hp, game_hp, hp, row, quest_id, rank, flags, village);
+    std::printf("monster hp: em%03u base %u -> %u -> %u (stat row %u; quest %u rank %u flags %08X sGame+1B9 %u hunters %u)\n",
+                ppc::ld8(base, enemy + 0xE33), base_hp, game_hp, hp, row, quest_id, rank, flags, village, hunters);
 }
 
 }  // namespace
