@@ -1,7 +1,7 @@
 // Online play on an MH3U Revival server (https://github.com/Matt-Wood-23/mh3u-revival), the community NEX server that
 // Cemu (through the revival's patched build) and real Wii U consoles (through its Aroma plugin) already play on. The
 // game keeps its own NEX client; this file gives it what a connected console would:
-//   nsysnet  real sockets (Winsock). The NAT-check servers (nncs1/nncs2.app.nintendowifi.net) are looked up as the
+//   nsysnet  real sockets. The NAT-check servers (nncs1/nncs2.app.nintendowifi.net) are looked up as the
 //            revival server, which answers those checks itself.
 //   nn_ac    connected, with this PC's address on the route to the server.
 //   nn_act   a network account: a principal id kept in <data>/mh3u_account.txt, the revival's default Mii, and a NEX
@@ -15,6 +15,39 @@
 #ifdef _WIN32
 #include <winsock2.h>
 #include <ws2tcpip.h>
+using socklen_t = int;
+#define MSG_NOSIGNAL 0
+#else  // the Winsock names below, on POSIX sockets
+#include <arpa/inet.h>
+#include <cerrno>
+#include <netdb.h>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
+#include <sys/ioctl.h>
+#include <sys/select.h>
+#include <sys/socket.h>
+#include <unistd.h>
+using SOCKET = int;
+#define INVALID_SOCKET (-1)
+#define closesocket ::close
+#define ioctlsocket ::ioctl
+#define WSAGetLastError() errno
+#define WSASetLastError(e) (errno = (e))
+#define WSAEWOULDBLOCK EWOULDBLOCK
+#define WSAEINPROGRESS EINPROGRESS
+#define WSAEALREADY EALREADY
+#define WSAECONNRESET ECONNRESET
+#define WSAECONNABORTED ECONNABORTED
+#define WSAENOTCONN ENOTCONN
+#define WSAESHUTDOWN ESHUTDOWN
+#define WSAEAFNOSUPPORT EAFNOSUPPORT
+#define WSAEINVAL EINVAL
+#define WSAENOTSOCK EBADF  // what POSIX reports for a socket already closed
+#define WSAEFAULT EFAULT
+#define WSAENETDOWN ENETDOWN
+#define WSAENETUNREACH ENETUNREACH
+#define WSAEHOSTUNREACH EHOSTUNREACH
+#define WSAEMSGSIZE EMSGSIZE
 #endif
 
 #include "hle.h"
@@ -28,8 +61,10 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <deque>
 #include <fstream>
+#include <functional>
 #include <mutex>
 #include <random>
 #include <string>
@@ -46,21 +81,27 @@ void reg(const char* lib, const char* name, ppc::GuestFunction fn) {
 bool g_log = false;
 bool g_trace = false;  // MH3U_NET_LOG=2 (local test aid): one timestamped line per socket call, "net HH:MM:SS.mmm tid ..."
 
-#ifdef _WIN32
 void trace(const char* fmt, ...) {
-    const int err = ::WSAGetLastError();  // the caller reads it after this
-    SYSTEMTIME t;
-    ::GetLocalTime(&t);
+    const int err = WSAGetLastError();  // the caller reads it after this
+    const auto now = std::chrono::system_clock::now();
+    const std::time_t secs = std::chrono::system_clock::to_time_t(now);
+    const int ms = static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count() % 1000);
+    std::tm t{};
+#ifdef _WIN32
+    localtime_s(&t, &secs);
+#else
+    localtime_r(&secs, &t);
+#endif
     char line[512];
-    int n = std::snprintf(line, sizeof line, "net %02u:%02u:%02u.%03u t%05lu ", t.wHour, t.wMinute, t.wSecond,
-                          t.wMilliseconds, ::GetCurrentThreadId());
+    int n = std::snprintf(line, sizeof line, "net %02d:%02d:%02d.%03d t%05zu ", t.tm_hour, t.tm_min, t.tm_sec, ms,
+                          std::hash<std::thread::id>{}(std::this_thread::get_id()) % 100000);
     va_list ap;
     va_start(ap, fmt);
     std::vsnprintf(line + n, sizeof line - n, fmt, ap);
     va_end(ap);
     std::puts(line);
     std::fflush(stdout);
-    ::WSASetLastError(err);
+    WSASetLastError(err);
 }
 
 std::string hex_head(const uint8_t* p, int n, int max = 20) {
@@ -75,7 +116,6 @@ std::string addr_text(const sockaddr_in& a) {
     inet_ntop(AF_INET, &a.sin_addr, ip, sizeof ip);
     return std::string(ip) + ":" + std::to_string(ntohs(a.sin_port));
 }
-#endif
 
 // ---- settings ----------------------------------------------------------------------------------------------------
 
@@ -351,8 +391,6 @@ void register_fp() {
     });
 }
 
-#ifdef _WIN32
-
 // ---- nn_act: the network account ---------------------------------------------------------------------------------
 
 void register_act() {
@@ -412,10 +450,10 @@ uint32_t local_ip_towards(const std::string& ip, uint16_t port) {
     uint32_t local = 0x7F000001;
     if (::connect(s, reinterpret_cast<sockaddr*>(&to), sizeof to) == 0) {  // UDP: picks a route, sends nothing
         sockaddr_in me{};
-        int len = sizeof me;
+        socklen_t len = sizeof me;
         if (::getsockname(s, reinterpret_cast<sockaddr*>(&me), &len) == 0) local = ntohl(me.sin_addr.s_addr);
     }
-    ::closesocket(s);
+    closesocket(s);
     return local;
 }
 
@@ -509,7 +547,7 @@ Wait wait_readable(uint32_t h, SOCKET s) {
         FD_ZERO(&set);
         FD_SET(s, &set);
         timeval tv{0, 50000};
-        const int r = ::select(0, &set, nullptr, nullptr, &tv);
+        const int r = ::select(static_cast<int>(s) + 1, &set, nullptr, nullptr, &tv);
         {
             std::lock_guard g(g_sock_m);
             if (g_socks[h].s != s) return Wait::Closed;
@@ -546,7 +584,7 @@ bool would_block(SOCKET s, bool for_write) {
     FD_ZERO(&set);
     FD_SET(s, &set);
     timeval tv{0, 0};
-    return ::select(0, for_write ? nullptr : &set, for_write ? &set : nullptr, nullptr, &tv) == 0;
+    return ::select(static_cast<int>(s) + 1, for_write ? nullptr : &set, for_write ? &set : nullptr, nullptr, &tv) == 0;
 }
 
 int host_flags(uint32_t flags) { return (flags & kMsgPeek) ? MSG_PEEK : 0; }
@@ -556,11 +594,13 @@ void sock_socket(ppc::Context& c, uint8_t*) {
     if (af != 2) return ret(c, static_cast<uint32_t>(fail(kErrAfNoSupport)));
     SOCKET s = ::socket(AF_INET, static_cast<int>(type), static_cast<int>(proto));
     if (s == INVALID_SOCKET) return ret(c, static_cast<uint32_t>(fail(wsa_error())));
+#ifdef _WIN32
     if (type == 2) {  // UDP: no WSAECONNRESET from an ICMP "port unreachable" on the next receive
         BOOL off = FALSE;
         DWORD bytes = 0;
         WSAIoctl(s, _WSAIOW(IOC_VENDOR, 12), &off, sizeof off, nullptr, 0, &bytes, nullptr, nullptr);
     }
+#endif
     std::lock_guard g(g_sock_m);
     for (uint32_t h = 1; h <= kMaxSockets; ++h)
         if (g_socks[h].s == INVALID_SOCKET) {
@@ -569,7 +609,7 @@ void sock_socket(ppc::Context& c, uint8_t*) {
             if (g_trace) trace("socket h%u type %u", h, type);
             return ret(c, h);
         }
-    ::closesocket(s);
+    closesocket(s);
     ret(c, static_cast<uint32_t>(fail(kErrInval)));
 }
 
@@ -581,7 +621,7 @@ void sock_close(ppc::Context& c, uint8_t*) {
         if (h >= 1 && h <= kMaxSockets) std::swap(s, g_socks[h].s);
     }
     if (s == INVALID_SOCKET) return ret(c, static_cast<uint32_t>(fail(kErrInval)));
-    ::closesocket(s);
+    closesocket(s);
     if (g_trace) trace("close h%u", arg(c, 0));
     t_err = kErrOk;
     ret(c, 0);
@@ -611,7 +651,7 @@ void sock_bind(ppc::Context& c, uint8_t* b) {
     const bool ok = ::bind(s, reinterpret_cast<sockaddr*>(&a), sizeof a) == 0;
     if (g_trace) {
         sockaddr_in got{};
-        int glen = sizeof got;
+        socklen_t glen = sizeof got;
         ::getsockname(s, reinterpret_cast<sockaddr*>(&got), &glen);
         trace("bind h%u %s -> %s%s", arg(c, 0), addr_text(a).c_str(), addr_text(got).c_str(), ok ? "" : " FAILED");
     }
@@ -630,7 +670,7 @@ void sock_connect(ppc::Context& c, uint8_t* b) {
 void sock_getsockname(ppc::Context& c, uint8_t* b) {
     const SOCKET s = host_socket(arg(c, 0));
     sockaddr_in a{};
-    int len = sizeof a;
+    socklen_t len = sizeof a;
     if (s == INVALID_SOCKET) return ret(c, static_cast<uint32_t>(fail(kErrInval)));
     if (::getsockname(s, reinterpret_cast<sockaddr*>(&a), &len) != 0) return ret(c, static_cast<uint32_t>(fail(wsa_error())));
     if (a.sin_addr.s_addr == 0 && g_local_ip) a.sin_addr.s_addr = htonl(g_local_ip);  // bound to any: the console reports its own
@@ -649,8 +689,8 @@ void sock_setsockopt(ppc::Context& c, uint8_t* b) {
     if (level == kSolSocket) {
         if (name == 0x1014 || name == 0x1015 || name == 0x1016) {  // SO_NBIO, SO_BIO, SO_NONBLOCK
             const bool nb = name == 0x1014 || (name == 0x1016 && v != 0);
-            u_long mode = nb ? 1 : 0;
-            ::ioctlsocket(s, FIONBIO, &mode);
+            unsigned long mode = nb ? 1 : 0;
+            ioctlsocket(s, FIONBIO, &mode);
             std::lock_guard g(g_sock_m);
             g_socks[h].nonblocking = nb;
             t_err = kErrOk;
@@ -664,9 +704,9 @@ void sock_setsockopt(ppc::Context& c, uint8_t* b) {
             case 0x1002: host_name = SO_RCVBUF; break;
             default: host_level = -1; break;
         }
-    } else if (level == 0 && (name == 3 || name == 4)) {  // IP_TOS, IP_TTL: same numbers
+    } else if (level == 0 && (name == 3 || name == 4)) {
         host_level = IPPROTO_IP;
-        host_name = static_cast<int>(name);
+        host_name = name == 3 ? IP_TOS : IP_TTL;
     } else if (level == 6 && name == 0x2004) {  // TCP_NODELAY
         host_level = IPPROTO_TCP;
         host_name = TCP_NODELAY;
@@ -686,11 +726,12 @@ void sock_send(ppc::Context& c, uint8_t* b, bool to) {
     if (to) {
         sockaddr_in a;
         if (!to_host(b, arg(c, 4), a)) return ret(c, static_cast<uint32_t>(fail(kErrInval)));
-        n = ::sendto(s, reinterpret_cast<const char*>(b + buf), static_cast<int>(len), 0, reinterpret_cast<sockaddr*>(&a), sizeof a);
+        n = ::sendto(s, reinterpret_cast<const char*>(b + buf), static_cast<int>(len), MSG_NOSIGNAL,
+                     reinterpret_cast<sockaddr*>(&a), sizeof a);
         if (g_trace) trace("sendto h%u %s len %u -> %d %s", arg(c, 0), addr_text(a).c_str(), len, n,
                            hex_head(b + buf, static_cast<int>(len)).c_str());
     } else {
-        n = ::send(s, reinterpret_cast<const char*>(b + buf), static_cast<int>(len), 0);
+        n = ::send(s, reinterpret_cast<const char*>(b + buf), static_cast<int>(len), MSG_NOSIGNAL);
         if (g_trace) trace("send h%u len %u -> %d", arg(c, 0), len, n);
     }
     if (n < 0) return ret(c, static_cast<uint32_t>(fail(wsa_error())));
@@ -716,7 +757,7 @@ void sock_recv(ppc::Context& c, uint8_t* b, bool from) {
         }
     }
     sockaddr_in a{};
-    int alen = sizeof a;
+    socklen_t alen = sizeof a;
     int n = from ? ::recvfrom(s, reinterpret_cast<char*>(b + buf), static_cast<int>(len), host_flags(flags),
                               reinterpret_cast<sockaddr*>(&a), &alen)
                  : ::recv(s, reinterpret_cast<char*>(b + buf), static_cast<int>(len), host_flags(flags));
@@ -748,6 +789,7 @@ void sock_select(ppc::Context& c, uint8_t* b) {
     timeval t{static_cast<long>(ppc::ld32(b, tv)), static_cast<long>(ppc::ld32(b, tv + 4))};
     fd_set host[3];
     SOCKET handles[kMaxSockets + 1] = {};
+    SOCKET highest = 0;
     bool any = false;
     {
         std::lock_guard g(g_sock_m);
@@ -758,6 +800,7 @@ void sock_select(ppc::Context& c, uint8_t* b) {
         for (uint32_t h = 1; h < nfds; ++h)
             if ((masks[i] >> h) & 1 && handles[h] != INVALID_SOCKET) {
                 FD_SET(handles[h], &host[i]);
+                highest = std::max<SOCKET>(highest, handles[h]);
                 any = true;
             }
     }
@@ -769,7 +812,8 @@ void sock_select(ppc::Context& c, uint8_t* b) {
         return ret(c, 0);
     }
     const auto t0 = std::chrono::steady_clock::now();
-    const int n = ::select(0, sets[0] ? &host[0] : nullptr, sets[1] ? &host[1] : nullptr, sets[2] ? &host[2] : nullptr, &t);
+    const int n = ::select(static_cast<int>(highest) + 1, sets[0] ? &host[0] : nullptr, sets[1] ? &host[1] : nullptr,
+                           sets[2] ? &host[2] : nullptr, &t);
     if (g_trace) {
         const long long ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
         if (ms >= 300) trace("select r=%08x w=%08x e=%08x timeout %ld.%06ld -> %d after %lld ms", masks[0], masks[1], masks[2],
@@ -859,8 +903,6 @@ void register_sockets() {
     });
 }
 
-#endif  // _WIN32
-
 }  // namespace
 
 void register_online(Runtime& r) {
@@ -872,14 +914,12 @@ void register_online(Runtime& r) {
     g_cb_stack_top = r.mem->alloc_hle(0x10000, 16) + 0x10000;
     g_cb_results = r.mem->alloc_hle(16 * 4, 4);
     g_online = !r.data_dir.empty() && read_server(r.data_dir / "mh3u_server.txt", g_server);
-#ifndef _WIN32
-    g_online = false;  // sockets: Windows only so far
-#endif
     register_fp();
     if (!g_online) return;
 #ifdef _WIN32
     WSADATA wsa;
     WSAStartup(MAKEWORD(2, 2), &wsa);
+#endif
     addrinfo hints{};
     hints.ai_family = AF_INET;
     addrinfo* res = nullptr;
@@ -908,7 +948,6 @@ void register_online(Runtime& r) {
     register_sockets();
     std::printf("online: MH3U Revival server %s (%s:%u), principal id %08X\n", g_server.host.c_str(), g_server.ip.c_str(),
                 g_server.port, g_pid);
-#endif
 }
 
 }  // namespace mh3u::os

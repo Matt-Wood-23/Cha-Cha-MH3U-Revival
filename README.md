@@ -55,12 +55,12 @@ stay the same player.
 **Tested:** login, Gathering Halls, the NAT check, creating and joining rooms, chat, a hunt, leaving rooms. Cha-Cha has
 hosted Cemu players and joined their rooms, on the official server and on a local one.
 
-**Limits:** Windows only for now (the sockets use Winsock; other systems stay offline). The friend list is empty, and
+**Limits:** The friend list is empty, and
 voice chat has no microphone. Not yet tested between two different home networks.
 
 **What changed** (all in `runtime/os/`):
 
-- `online.cpp`: real sockets for `nsysnet` on Winsock; `nn_ac` connected; `nn_act` with a player ID and the NEX token
+- `online.cpp`: real sockets for `nsysnet`; `nn_ac` connected; `nn_act` with a player ID and the NEX token
   for the server; `nn_fp` logged in with no friends. The NAT-check servers are looked up as the server itself.
 - `coreinit_time.cpp`: `OSReport` turned a game's `%lld` into `%lllld`, a format the Microsoft C runtime ends the
   process over. Voice chat logs one as a room opens, so every room crashed.
