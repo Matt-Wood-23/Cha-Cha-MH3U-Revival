@@ -22,4 +22,5 @@ inline int gmtime_s(std::tm* out, const std::time_t* t) { return gmtime_r(t, out
 inline std::time_t _mkgmtime(std::tm* t) { return timegm(t); }
 inline int _putenv_s(const char* name, const char* value) { return setenv(name, value, 1); }
 #define sscanf_s std::sscanf
+#define _fseeki64 fseeko
 #endif
